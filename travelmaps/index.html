@@ -35,7 +35,32 @@
       radial-gradient(circle at 85% 90%, rgba(212,163,89,.12), transparent 50%),
       var(--midnight);
   }
-  .wrap { max-width: 760px; margin: 0 auto; padding: 28px 20px 60px; }
+  .wrap { position: relative; z-index: 1; max-width: 760px; margin: 0 auto; padding: 28px 20px 60px; }
+
+  /* The globe: a quiet background layer. It fades in once drawn and never takes a tap or a scroll. */
+  #globe {
+    position: relative; z-index: 0; pointer-events: none; height: 400px; margin: 8px -20px -40px;
+    opacity: 0; transition: opacity 2.4s ease-in-out;
+    background: radial-gradient(circle at 50% 50%, rgba(56,189,248,.10), transparent 60%);
+  }
+  #globe.on { opacity: 1; }
+  /* Wide screens: the maps in a left column, the globe filling the right half behind it */
+  @media (min-width: 980px) {
+    .wrap { max-width: 1180px; padding-left: 40px; padding-right: 40px; }
+    .intro, .grid { max-width: 470px; }
+    .grid { grid-template-columns: 1fr; }
+    #globe { position: fixed; top: 0; bottom: 0; left: 38%; right: 0; height: auto; margin: 0; }
+  }
+  .city-tag {
+    font: 600 10px/1 Inter, sans-serif; letter-spacing: .16em; text-transform: uppercase;
+    color: #bff6ff; padding: 4px 7px; border-radius: 999px; white-space: nowrap;
+    background: rgba(9,15,28,.55); border: 1px solid rgba(125,249,255,.35);
+    display: inline-block; transition: border-color 1s ease-in-out, color 1s ease-in-out, box-shadow 1s ease-in-out;
+  }
+  /* The two cities are close on a globe: Nashville's tag sits up and left, Myrtle Beach's down and right */
+  .city-tag[data-city="nashville"] { transform: translate(-92%, -170%); }
+  .city-tag[data-city="myrtlebeach"] { transform: translate(-8%, 60%); }
+  .city-tag.hot { color: #f5efe6; border-color: rgba(233,201,143,.8); box-shadow: 0 0 18px rgba(125,249,255,.35); }
   .top { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
   .top a { color: var(--brasslight); text-decoration: none; transition: color .7s ease-in-out; }
   .top a:hover { color: var(--ivory); }
@@ -46,7 +71,8 @@
   .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
   .card {
     position: relative; display: block; overflow: hidden; border-radius: 20px; padding: 22px;
-    background: rgba(18,29,51,.85); border: 1px solid rgba(212,163,89,.35); color: inherit; text-decoration: none;
+    background: rgba(18,29,51,.72); border: 1px solid rgba(212,163,89,.35); color: inherit; text-decoration: none;
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
     transition: transform .8s ease-in-out, border-color .8s ease-in-out, box-shadow .8s ease-in-out;
   }
   a.card:hover { transform: translateY(-2px); border-color: rgba(212,163,89,.75); box-shadow: 0 14px 40px rgba(0,0,0,.45); }
@@ -65,12 +91,14 @@
 <div class="wrap">
   <div class="top"><a href="/">← Christian Gehrke</a><span style="color:rgba(245,239,230,.5)">Travel Maps</span></div>
 
+  <div class="intro">
   <p class="kick">Christmas trip 2026</p>
   <h1>Travel <i>Maps</i></h1>
   <p class="lede">Pocket maps for the road: where the music is, how far it is from where you're standing, and what's on each night.</p>
+  </div>
 
   <div class="grid">
-    <a class="card" href="/travelmaps/nashville/">
+    <a class="card" href="/travelmaps/nashville/" data-city="nashville">
       <svg viewBox="0 0 100 100" fill="none" aria-hidden="true">
         <circle cx="50" cy="50" r="46" stroke="#d4a359" stroke-opacity=".5"/>
         <circle cx="50" cy="50" r="34" stroke="#38bdf8" stroke-opacity=".4" stroke-dasharray="3 3"/>
@@ -83,7 +111,7 @@
       <span class="go">Open map →</span>
     </a>
 
-    <a class="card" href="/travelmaps/myrtlebeach/">
+    <a class="card" href="/travelmaps/myrtlebeach/" data-city="myrtlebeach">
       <svg viewBox="0 0 100 100" fill="none" aria-hidden="true">
         <path d="M0 60 Q25 50 50 60 T100 60" stroke="#38bdf8" stroke-opacity=".5"/>
         <path d="M0 72 Q25 62 50 72 T100 72" stroke="#38bdf8" stroke-opacity=".35"/>
@@ -95,6 +123,132 @@
       <span class="go">Open map →</span>
     </a>
   </div>
+  <div id="globe" aria-hidden="true"></div>
 </div>
+
+<!-- globe.gl 2.46.2 (MIT, github.com/vasturiano/globe.gl) and Natural Earth country outlines (public domain), both hosted here -->
+<script src="globe/globe.gl.min.js"></script>
+<script>
+(function () {
+  var el = document.getElementById('globe');
+  var REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Only the two trip cities glow, never a home or lodging location
+  var CITIES = [
+    { id: 'nashville', name: 'Nashville', lat: 36.1627, lng: -86.7816 },
+    { id: 'myrtlebeach', name: 'Myrtle Beach', lat: 33.6891, lng: -78.8867 }
+  ];
+  var HOME_VIEW = { lat: 30, lng: -84, altitude: 2.05 };
+  var hot = null;
+
+  // A soft scatter of light spikes around each city, like the reference picture (seeded, so it's the same every visit)
+  var seed = 7;
+  function rand() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+  var SPIKES = [];
+  CITIES.forEach(function (c) {
+    SPIKES.push({ lat: c.lat, lng: c.lng, alt: 0.26, r: 0.38, city: c.id, main: true });
+    for (var i = 0; i < 36; i++) {
+      var a = rand() * Math.PI * 2, d = Math.pow(rand(), 1.6) * 3.2;
+      SPIKES.push({ lat: c.lat + Math.sin(a) * d, lng: c.lng + Math.cos(a) * d * 1.2, alt: 0.015 + rand() * 0.09 * (1 - d / 3.6), r: 0.16, city: c.id });
+    }
+  });
+
+  function spikeColor(p) {
+    var lit = hot === p.city;
+    if (p.main) return lit ? 'rgba(245,239,230,0.95)' : 'rgba(150,250,255,0.9)';
+    return lit ? 'rgba(170,250,255,0.75)' : 'rgba(110,225,245,0.45)';
+  }
+  function ringColor(c) {
+    var lit = hot === c.id;
+    return function (t) { return 'rgba(125,249,255,' + ((lit ? 0.85 : 0.45) * (1 - t)) + ')'; };
+  }
+
+  function start(countries) {
+    var g = Globe({ animateIn: false, rendererConfig: { antialias: true, alpha: true } })(el)
+      .width(el.clientWidth).height(el.clientHeight)
+      .backgroundColor('rgba(0,0,0,0)')
+      .showAtmosphere(true).atmosphereColor('#38bdf8').atmosphereAltitude(0.2)
+      // Dotted continents: the US a little brighter than the rest of the world
+      .hexPolygonsData(countries).hexPolygonResolution(3).hexPolygonMargin(0.42).hexPolygonUseDots(true)
+      .hexPolygonColor(function (f) { return f.properties.iso === 'USA' ? 'rgba(165,240,255,0.95)' : 'rgba(95,185,225,0.34)'; })
+      .hexPolygonAltitude(function (f) { return f.properties.iso === 'USA' ? 0.007 : 0.003; })
+      // Light spikes at the two cities
+      .pointsData(SPIKES).pointLat('lat').pointLng('lng').pointAltitude('alt').pointRadius('r')
+      .pointColor(spikeColor).pointResolution(6).pointsMerge(false).pointsTransitionDuration(0)
+      // The trip: Nashville to Myrtle Beach
+      .arcsData([{ s: CITIES[0], e: CITIES[1] }])
+      .arcStartLat(function (a) { return a.s.lat; }).arcStartLng(function (a) { return a.s.lng; })
+      .arcEndLat(function (a) { return a.e.lat; }).arcEndLng(function (a) { return a.e.lng; })
+      .arcColor(function () { return ['rgba(125,249,255,0.25)', 'rgba(233,201,143,0.9)']; })
+      .arcStroke(0.45).arcAltitudeAutoScale(0.35)
+      .arcDashLength(REDUCED ? 1 : 0.45).arcDashGap(REDUCED ? 0 : 0.25).arcDashAnimateTime(REDUCED ? 0 : 9000)
+      // City names as crisp page text
+      .htmlElementsData(CITIES).htmlLat('lat').htmlLng('lng').htmlAltitude(0.28)
+      .htmlElement(function (c) {
+        // globe.gl positions the outer box; the label inside carries its own offset
+        var box = document.createElement('div'), d = document.createElement('div');
+        d.className = 'city-tag'; d.dataset.city = c.id; d.textContent = c.name; box.appendChild(d); return box;
+      });
+
+    // Slow pulses of light, not with reduced motion
+    if (!REDUCED) {
+      g.ringsData(CITIES).ringLat('lat').ringLng('lng').ringColor(ringColor)
+        .ringMaxRadius(3.2).ringPropagationSpeed(0.55).ringRepeatPeriod(3200).ringAltitude(0.004);
+    }
+
+    // A dark, faintly lit sphere under the dots
+    var m = g.globeMaterial();
+    m.color.set('#061424'); m.emissive.set('#08324a'); m.emissiveIntensity = 0.35; m.shininess = 6;
+    m.transparent = true; m.opacity = 0.94;
+
+    g.renderer().setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    var ctl = g.controls();
+    ctl.enableZoom = false; ctl.enablePan = false; ctl.enableRotate = false;
+    ctl.autoRotate = !REDUCED; ctl.autoRotateSpeed = 0.22; // about 4.5 minutes a turn
+    g.pointOfView(HOME_VIEW, 0);
+
+    // Fade in once the first frame is drawn
+    requestAnimationFrame(function () { requestAnimationFrame(function () { el.classList.add('on'); }); });
+
+    // Hovering a card glides the globe to that city and lights it up
+    var resumeTimer = null;
+    function focus(id) {
+      hot = id;
+      g.pointsData(SPIKES);
+      if (!REDUCED) g.ringsData(CITIES);
+      document.querySelectorAll('.city-tag').forEach(function (t) { t.classList.toggle('hot', t.dataset.city === id); });
+      clearTimeout(resumeTimer);
+      if (id) {
+        var c = CITIES.filter(function (x) { return x.id === id; })[0];
+        ctl.autoRotate = false;
+        g.pointOfView({ lat: c.lat - 2, lng: c.lng, altitude: 1.6 }, REDUCED ? 0 : 2600);
+      } else {
+        resumeTimer = setTimeout(function () {
+          g.pointOfView({ lat: HOME_VIEW.lat, lng: g.pointOfView().lng, altitude: HOME_VIEW.altitude }, REDUCED ? 0 : 2600);
+          setTimeout(function () { ctl.autoRotate = !REDUCED; }, REDUCED ? 0 : 2600);
+        }, 900);
+      }
+    }
+    document.querySelectorAll('[data-city]').forEach(function (card) {
+      if (!card.classList.contains('card')) return;
+      card.addEventListener('pointerenter', function () { focus(card.dataset.city); });
+      card.addEventListener('pointerleave', function () { focus(null); });
+      card.addEventListener('focus', function () { focus(card.dataset.city); });
+      card.addEventListener('blur', function () { focus(null); });
+    });
+
+    window.addEventListener('resize', function () { g.width(el.clientWidth).height(el.clientHeight); });
+    document.addEventListener('visibilitychange', function () { document.hidden ? g.pauseAnimation() : g.resumeAnimation(); });
+  }
+
+  try {
+    if (typeof Globe !== 'function') return;
+    var probe = document.createElement('canvas');
+    if (!(probe.getContext('webgl2') || probe.getContext('webgl'))) return; // no WebGL: the page stays as it is
+    fetch('globe/countries.json').then(function (r) { return r.json(); })
+      .then(function (d) { start(d.features); })
+      .catch(function () {});
+  } catch (e) {}
+})();
+</script>
 </body>
 </html>
