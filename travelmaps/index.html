@@ -8,10 +8,10 @@
 <link rel="icon" href="/favicon.ico?v=2" sizes="any"><link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
 <meta name="theme-color" content="#090f1c">
 <script>
-  // christiangehrke.com/travelmaps?nashville opens that map directly (?nashville&shows opens its show list too)
+  // christiangehrke.com/travelmaps?nashville or ?myrtlebeach opens that map directly (?nashville&shows opens its show list; ?myrtlebeach&day=tue opens a day)
   (function () {
     var q = new URLSearchParams(location.search);
-    var maps = { nashville: '/travelmaps/nashville/' };
+    var maps = { nashville: '/travelmaps/nashville/', myrtlebeach: '/travelmaps/myrtlebeach/' };
     for (var key in maps) {
       if (q.has(key)) {
         q.delete(key);
@@ -83,17 +83,17 @@
       <span class="go">Open map →</span>
     </a>
 
-    <div class="card soon" aria-disabled="true">
+    <a class="card" href="/travelmaps/myrtlebeach/">
       <svg viewBox="0 0 100 100" fill="none" aria-hidden="true">
-        <path d="M0 60 Q25 50 50 60 T100 60" stroke="#38bdf8" stroke-opacity=".4"/>
-        <path d="M0 72 Q25 62 50 72 T100 72" stroke="#38bdf8" stroke-opacity=".3"/>
-        <circle cx="70" cy="34" r="12" stroke="#d4a359" stroke-opacity=".5"/>
+        <path d="M0 60 Q25 50 50 60 T100 60" stroke="#38bdf8" stroke-opacity=".5"/>
+        <path d="M0 72 Q25 62 50 72 T100 72" stroke="#38bdf8" stroke-opacity=".35"/>
+        <circle cx="70" cy="34" r="12" stroke="#d4a359" stroke-opacity=".6"/>
       </svg>
-      <div class="when">Coming next</div>
+      <div class="when">Dec 21–25</div>
       <h2>Myrtle Beach</h2>
-      <p>Next on the list, if Nashville works out.</p>
-      <span class="go">Soon</span>
-    </div>
+      <p>Daytime outings Grandma and Grandpa will enjoy, plus holiday shows, music and Christmas lights, day by day.</p>
+      <span class="go">Open map →</span>
+    </a>
   </div>
 </div>
 </body>
