@@ -73,8 +73,8 @@
   .day { flex: 0 0 auto; padding: 6px 10px; border-radius: 12px; font-size: 12px; font-weight: 600; background: transparent; border: 1px solid rgba(247,241,230,.14); color: rgba(247,241,230,.8); text-align: center; line-height: 1.15; }
   .day b { display: block; font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--sand); }
   .day.on { background: var(--tide); border-color: var(--sand); color: var(--shell); }
-  .day-note { font-size: 12px; color: rgba(247,241,230,.75); margin: 4px 2px 8px; line-height: 1.45; }
-  .plan { list-style: none; margin: 0; padding: 0 2px 0 0; max-height: 34vh; overflow-y: auto; display: grid; gap: 6px; }
+  .day-note { font-size: 12px; color: rgba(247,241,230,.75); margin: 2px 2px 6px; line-height: 1.4; }
+  .plan { list-style: none; margin: 0; padding: 0 2px 0 0; max-height: 25vh; overflow-y: auto; display: grid; gap: 6px; }
   .plan::-webkit-scrollbar { width: 4px; } .plan::-webkit-scrollbar-thumb { background: rgba(233,201,143,.4); border-radius: 9px; }
   .card { display: flex; gap: 10px; align-items: flex-start; width: 100%; text-align: left; padding: 9px 10px; border-radius: 14px; background: rgba(23,51,74,.62); border: 1px solid rgba(247,241,230,.1); }
   .card:hover { border-color: rgba(233,201,143,.55); transform: translateY(-1px); }
@@ -133,7 +133,7 @@
       </div>
       <button class="btn glass loc" id="locBtn" type="button">
         <span class="dot" id="locDot"></span>
-        <div style="text-align:left">My Location<small id="locSub">Tap for drive times</small></div>
+        <div style="text-align:left">My Location<small id="locSub">Show me on the map</small></div>
       </button>
     </div>
   </div>
@@ -153,6 +153,7 @@
     <div class="more" id="more">
     <p class="day-note" id="dayNote"></p>
     <ul class="plan" id="plan"></ul>
+    <p class="fine" id="homeLine"><span id="homeText"></span> <button type="button" class="chip" id="saveHome" hidden style="padding:3px 9px;font-size:11px">Save as home base</button></p>
     <p class="fine">Hours and show times from the venues, Visit Myrtle Beach and SC State Parks, checked Dec 8. Holiday hours shift, so tap a card's source before driving out. Times are Eastern.</p>
     </div>
   </div>
@@ -308,7 +309,7 @@ const PLACES = [
     address: '3390 N Williston Rd, Florence, SC 29506', lat: 34.2721, lng: -79.7021, mph: 50, far: true,
     tags: ['gp', 'day'], hues: ['#2a1f0a', '#8a6a1a'],
     hours: 'Local news reports describe Buc-ee’s stores as open 24 hours, including Christmas. Fresh-food counters may keep shorter hours on holidays.',
-    note: 'About an hour and a half each way from Myrtle Beach. Christmas Eve is one of its busiest days, so a weekday morning is calmer.',
+    note: 'About an hour and a half each way from home base. Christmas Eve is one of its busiest days, so a weekday morning is calmer.',
     gp: 'A road trip with a big payoff and no hiking: wide aisles, famously clean restrooms, and brisket sandwiches and Beaver Nuggets to snack on in the car. It’s a huge store, so take it at your own pace.',
     about: 'South Carolina’s first Buc-ee’s: a 53,000-square-foot travel center with BBQ, fudge, jerky, Christmas gifts and souvenirs.',
     price: 'Free to browse.',
@@ -387,8 +388,8 @@ function chrome() {
 function frameAll(animate) {
   const c = chrome();
   // The opening view frames the coast; road trips (far: true) show when tapped
-  map.fitBounds(L.latLngBounds(PLACES.filter((p) => !p.far).map((p) => [p.lat, p.lng])),
-    { paddingTopLeft: [24, c.top + 24], paddingBottomRight: [24, c.bottom + 24], animate: animate && !REDUCED, duration: 2.4 });
+  map.fitBounds(L.latLngBounds(PLACES.filter((p) => !p.far).map((p) => [p.lat, p.lng]).concat([[HOME.lat, HOME.lng]])),
+    { paddingTopLeft: [24, c.top + 50], paddingBottomRight: [24, c.bottom + 24], animate: animate && !REDUCED, duration: 2.4 });
 }
 L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
   { maxZoom: 18, maxNativeZoom: 16, className: 'base-tiles' }).addTo(map);
@@ -419,18 +420,34 @@ function flyTo(lat, lng, z = 14) {
 // ===========================================================================
 // DRIVE TIMES (from your blue dot; until then, from Broadway at the Beach)
 // ===========================================================================
-const CENTER = { lat: 33.7184, lng: -78.8793, label: 'Broadway at the Beach' };
+// Home base: the start and end of each day. The public page holds only the general area (about a mile
+// off). "Save as home base" stores the exact spot in this phone's own storage; it's never sent anywhere.
+const HOME_AREA = { lat: 33.905, lng: -78.80, label: 'Home base (Longs)' };
+function loadHome() {
+  try { const h = JSON.parse(localStorage.getItem('mb-home') || 'null'); if (h && h.lat && h.lng) return { ...h, exact: true }; } catch (e) {}
+  return { ...HOME_AREA, exact: false };
+}
+let HOME = loadHome();
 function miles(a, b) {
   const r = (d) => d * Math.PI / 180, R = 3958.8;
   const dLat = r(b.lat - a.lat), dLng = r(b.lng - a.lng);
   const h = Math.sin(dLat / 2) ** 2 + Math.cos(r(a.lat)) * Math.cos(r(b.lat)) * Math.sin(dLng / 2) ** 2;
   return 2 * R * Math.asin(Math.sqrt(h));
 }
-function drive(p) {
-  const from = state.me || CENTER;
+function driveFrom(from, p) {
   const road = miles(from, p) * 1.3;
-  const mins = Math.max(3, Math.round(road / (p.mph || 30) * 60)); // ~30 mph along US 17 traffic; highway trips set their own
-  return `~${mins} min drive${state.me ? ' from you' : ' from Broadway at the Beach'} (${road.toFixed(1)} mi)`;
+  const mph = p.mph || (road > 15 ? 40 : 30); // US 17 / SC 31 traffic; highway trips set their own
+  return { mins: Math.max(3, Math.round(road / mph * 60)), road };
+}
+// Cards: from home base (each day starts and ends there). Drawer adds "from you" when My Location is on.
+function drive(p) {
+  const h = driveFrom(HOME, p);
+  return `~${h.mins} min each way from home base (${h.road.toFixed(1)} mi)`;
+}
+function driveDetail(p) {
+  let out = drive(p);
+  if (state.me && miles(state.me, HOME) > 0.5) { const m = driveFrom(state.me, p); out += ` • ~${m.mins} min from where you are now`; }
+  return out;
 }
 
 // ===========================================================================
@@ -459,7 +476,7 @@ function renderPlan() {
     return `<li><button type="button" class="card" data-place="${p.id}">
       <span class="t">${esc(i.t)}</span>
       <span style="min-width:0;flex:1"><span class="what">${esc(i.what)}</span>
-      <span class="meta">${tagHtml(p)}<span>${esc(p.area)} • ${esc(drive(p).replace(/ from .*\(/, ' ('))}</span></span></span>
+      <span class="meta">${tagHtml(p)}<span>${esc(p.area)} • ~${driveFrom(HOME, p).mins} min from home</span></span></span>
     </button></li>`;
   }).join('') : '<li class="day-note">Nothing in this filter today. Try Everything.</li>';
   $('plan').querySelectorAll('.card').forEach((c) => c.addEventListener('click', () => select(c.dataset.place, true)));
@@ -489,7 +506,7 @@ function openDrawer(p) {
   $('dTag').textContent = p.tags.includes('gp') ? 'Grandparent-easy' : (p.tags.includes('music') ? 'Show' : 'Lights');
   $('dArt').innerHTML = art(p);
   $('dName').textContent = p.name;
-  $('dAddr').textContent = `${p.address} • ${drive(p)}`;
+  $('dAddr').textContent = `${p.address} • ${driveDetail(p)}`;
   $('dHours').textContent = p.hours;
   $('dNote').textContent = p.note; $('dNote').style.display = p.note ? '' : 'none';
   $('dGp').textContent = p.gp;
@@ -537,9 +554,29 @@ $('locBtn').addEventListener('click', () => {
     if (!meMarker) meMarker = L.marker([lat, lng], { interactive: false, zIndexOffset: 900, icon: L.divIcon({ className: 'pin-wrap', iconSize: [18, 18], html: '<div class="me"></div>' }) }).addTo(map);
     else meMarker.setLatLng([lat, lng]);
     renderPlan();
-    if (first) { flyTo(lat, lng, 12); toast('Drive times now start from you'); }
-  }, () => { $('locSub').textContent = 'Tap for drive times'; toast('Allow location access to see drive times from you'); },
+    $('saveHome').hidden = false;
+    if (first) { flyTo(lat, lng, 12); toast('You’re on the map. At the house? Tap “Save as home base”.'); }
+  }, () => { $('locSub').textContent = 'Show me on the map'; toast('Allow location access to see yourself on the map'); },
   { enableHighAccuracy: true, maximumAge: 10000 });
+});
+
+// Home base pin and the "Save as home base" button
+let homeMarker = null;
+function showHome() {
+  const icon = L.divIcon({ className: 'pin-wrap', iconSize: [38, 46], iconAnchor: [19, 44], html: '<div class="pin gp" style="background:#5fd1c9"><span>🏠</span></div>' });
+  if (!homeMarker) homeMarker = L.marker([HOME.lat, HOME.lng], { icon, title: 'Home base', zIndexOffset: 500 }).addTo(map)
+    .on('click', () => toast(HOME.exact ? 'Home base (saved on this phone)' : 'Home base: general Longs area. Save the exact spot from the house.'));
+  else homeMarker.setLatLng([HOME.lat, HOME.lng]);
+  $('homeText').textContent = HOME.exact
+    ? 'Drive times start from your saved home base (stored only on this phone).'
+    : 'Drive times start from home base in Longs (general area, within a few minutes).';
+}
+$('saveHome').addEventListener('click', () => {
+  if (!state.me) return;
+  HOME = { lat: state.me.lat, lng: state.me.lng, label: 'Home base', exact: true };
+  try { localStorage.setItem('mb-home', JSON.stringify({ lat: HOME.lat, lng: HOME.lng })); } catch (e) {}
+  showHome(); renderPlan();
+  toast('Home base saved on this phone');
 });
 
 // Weather: National Weather Service, Myrtle Beach
@@ -559,6 +596,7 @@ $('locBtn').addEventListener('click', () => {
   const now = new Date();
   const todayKey = (now.getMonth() === 11 && now.getDate() >= 21 && now.getDate() <= 25) ? DAYS[now.getDate() - 21].key : null;
   state.day = DAYS.some((d) => d.key === q) ? q : (todayKey || 'mon');
+  showHome();
   renderDays(); renderPlan();
   frameAll(false);
 })();
