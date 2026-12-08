@@ -76,7 +76,28 @@
     transition: transform .8s ease-in-out, border-color .8s ease-in-out, box-shadow .8s ease-in-out;
   }
   a.card:hover { transform: translateY(-2px); border-color: rgba(212,163,89,.75); box-shadow: 0 14px 40px rgba(0,0,0,.45); }
-  .card svg { position: absolute; right: -30px; top: -30px; width: 170px; height: 170px; opacity: .55; }
+  /* Each city's picture (Christian's renders) sits behind its card: dark on the left so the words stay readable,
+     faded in slowly once it has loaded, and warmed a touch on hover */
+  .card > * { position: relative; z-index: 1; }
+  .card[data-city]::before {
+    content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none;
+    background:
+      linear-gradient(90deg, rgba(10,16,30,.94) 0%, rgba(10,16,30,.78) 38%, rgba(10,16,30,.25) 70%, rgba(10,16,30,0) 100%),
+      var(--art) var(--art-x, right) center / cover no-repeat;
+    opacity: 0; filter: saturate(.9) brightness(.88);
+    transition: opacity 1.4s ease-in-out, filter .9s ease-in-out;
+  }
+  .card[data-city="nashville"] { --art: url("img/nashville-card.webp"); --art-x: 85%; }
+  .card[data-city="myrtlebeach"] { --art: url("img/myrtlebeach-card.webp"); --art-x: 78%; }
+  .card.lit::before { opacity: 1; }
+  @media (max-width: 600px) {
+    .card[data-city]::before {
+      background:
+        linear-gradient(90deg, rgba(10,16,30,.95) 0%, rgba(10,16,30,.86) 50%, rgba(10,16,30,.45) 80%, rgba(10,16,30,.15) 100%),
+        var(--art) var(--art-x, right) center / cover no-repeat;
+    }
+  }
+  a.card.lit:hover::before, a.card.lit:focus-visible::before { filter: saturate(1.08) brightness(1.05); }
   .when { font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: var(--electric); font-weight: 600; }
   .card h2 { font-family: "Cormorant Garamond", Georgia, serif; font-size: 34px; margin: 6px 0 4px; }
   .card p { margin: 0; color: rgba(245,239,230,.72); font-size: 14px; line-height: 1.5; max-width: 28ch; }
@@ -84,7 +105,7 @@
   .card.soon { border-style: dashed; border-color: rgba(245,239,230,.22); background: rgba(18,29,51,.45); }
   .card.soon .when { color: rgba(245,239,230,.5); }
   .card.soon .go { background: transparent; color: rgba(245,239,230,.55); border: 1px solid rgba(245,239,230,.25); }
-  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before { transition: none !important; } }
 </style>
 </head>
 <body>
@@ -99,12 +120,6 @@
 
   <div class="grid">
     <a class="card" href="/travelmaps/nashville/" data-city="nashville">
-      <svg viewBox="0 0 100 100" fill="none" aria-hidden="true">
-        <circle cx="50" cy="50" r="46" stroke="#d4a359" stroke-opacity=".5"/>
-        <circle cx="50" cy="50" r="34" stroke="#38bdf8" stroke-opacity=".4" stroke-dasharray="3 3"/>
-        <circle cx="50" cy="50" r="22" stroke="#d4a359" stroke-opacity=".5"/>
-        <circle cx="50" cy="50" r="5" fill="#d4a359"/>
-      </svg>
       <div class="when">Dec 19–20</div>
       <h2>Nashville</h2>
       <p>Blues, rock and 80s: Printers Alley, Broadway, East Nashville, and what's playing each night.</p>
@@ -112,11 +127,6 @@
     </a>
 
     <a class="card" href="/travelmaps/myrtlebeach/" data-city="myrtlebeach">
-      <svg viewBox="0 0 100 100" fill="none" aria-hidden="true">
-        <path d="M0 60 Q25 50 50 60 T100 60" stroke="#38bdf8" stroke-opacity=".5"/>
-        <path d="M0 72 Q25 62 50 72 T100 72" stroke="#38bdf8" stroke-opacity=".35"/>
-        <circle cx="70" cy="34" r="12" stroke="#d4a359" stroke-opacity=".6"/>
-      </svg>
       <div class="when">Dec 21–25</div>
       <h2>Myrtle Beach</h2>
       <p>Daytime outings Grandma and Grandpa will enjoy, plus holiday shows, music and Christmas lights, day by day.</p>
@@ -125,6 +135,15 @@
   </div>
   <div id="globe" aria-hidden="true"></div>
 </div>
+
+<script>
+  // Fade each card's picture in once it has arrived, so it never pops in half-loaded
+  document.querySelectorAll('.card[data-city]').forEach(function (card) {
+    var img = new Image();
+    img.onload = function () { card.classList.add('lit'); };
+    img.src = 'img/' + card.dataset.city + '-card.webp';
+  });
+</script>
 
 <!-- globe.gl 2.46.2 (MIT, github.com/vasturiano/globe.gl) and Natural Earth country outlines (public domain), both hosted here -->
 <script src="globe/globe.gl.min.js"></script>
