@@ -40,6 +40,13 @@
   .title { padding: 8px 14px; }
   .kick { font-size: 10px; letter-spacing: .2em; text-transform: uppercase; color: var(--sand); font-weight: 600; text-decoration: none; }
   .kick:hover { color: var(--sandlight); }
+  .kick.dates { color: rgba(247,241,230,.45); margin-left: 4px; }
+  /* Back to the Travel Maps landing page: small, top left, the arrow eases a step left on hover */
+  .back, .kick.dates { white-space: nowrap; }
+  @media (max-width: 480px) { .kick.dates { display: none; } }
+  .back { transition: color .7s var(--ease); }
+  .back .arrow { display: inline-block; transition: transform .7s var(--ease); }
+  .back:hover .arrow, .back:focus-visible .arrow { transform: translateX(-3px); }
   h1 { margin: 2px 0 0; font-family: "Cormorant Garamond", Georgia, serif; font-size: 24px; line-height: 1; }
   h1 i { color: var(--sandlight); }
   .pills { display: flex; gap: 6px; }
@@ -124,7 +131,7 @@
 <header>
   <div class="row">
     <div class="glass title">
-      <a class="kick" href="/travelmaps/">Travel Maps • Dec 21–25</a>
+      <a class="kick back" href="/travelmaps/" title="Back to Travel Maps"><span class="arrow" aria-hidden="true">←</span> Travel Maps</a><span class="kick dates">• Dec 21–25</span>
       <h1>Myrtle Beach <i>by Day</i></h1>
     </div>
     <div class="pills">
