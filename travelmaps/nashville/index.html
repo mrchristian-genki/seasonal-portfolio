@@ -1,0 +1,1798 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Nashville Blues &amp; Bites · Travel Maps · Christian Gehrke</title>
+  <meta name="robots" content="noindex" />
+  <link rel="icon" href="/favicon.ico?v=2" sizes="any" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- Leaflet.js CSS & JS (Real Georeferenced Street & Terrain Map) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+  <!-- Google Fonts: Cormorant Garamond & Inter / Plus Jakarta Sans -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600;1,700&family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            midnight: '#090f1c',
+            cobalt: '#121d33',
+            slateindigo: '#1a2a47',
+            deepblue: '#24385c',
+            ridgeblue: '#2f4773',
+            brass: '#d4a359',
+            brasslight: '#e8c488',
+            electric: '#38bdf8',
+            ivory: '#f5efe6',
+          },
+          fontFamily: {
+            serif: ['"Cormorant Garamond"', 'Georgia', 'serif'],
+            sans: ['"Inter"', '"Plus Jakarta Sans"', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #090f1c;
+      color: #f5efe6;
+      font-family: 'Inter', 'Plus Jakarta Sans', sans-serif;
+    }
+
+    /* Leaflet Container & Midnight Blues Tile Filters */
+    #leafletMap {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      background-color: #090f1c;
+    }
+
+    /* Tint CARTO Dark Matter tiles into deep midnight navy & warm brass street highlights */
+    .leaflet-tile-pane .midnight-tiles {
+      filter: sepia(30%) hue-rotate(175deg) saturate(170%) brightness(85%) contrast(115%);
+    }
+
+    /* Tint Esri World Hillshade into tactile 3D relief */
+    .leaflet-tile-pane .hillshade-tiles {
+      mix-blend-mode: soft-light;
+      filter: contrast(145%) brightness(105%);
+    }
+
+    /* Tint OpenTopoMap into high-contrast brass/indigo topographic contour lines */
+    .leaflet-tile-pane .topo-contour-tiles {
+      filter: invert(92%) hue-rotate(185deg) saturate(140%) contrast(118%) brightness(88%);
+    }
+
+    /* Hide default Leaflet chrome for custom editorial HUD */
+    .leaflet-control-zoom,
+    .leaflet-control-attribution {
+      display: none !important;
+    }
+
+    /* Custom Leaflet DivIcon reset */
+    .custom-teardrop-icon,
+    .custom-my-location-icon,
+    .custom-preview-popup {
+      background: transparent !important;
+      border: none !important;
+    }
+
+    /* Subtle noise grain overlay for tactile print/vinyl feel */
+    .grain-overlay {
+      pointer-events: none;
+      background-image: radial-gradient(rgba(245, 239, 230, 0.04) 1px, transparent 0);
+      background-size: 24px 24px;
+    }
+
+    /* Custom scrollbar for detail drawer */
+    .drawer-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+    .drawer-scroll::-webkit-scrollbar-track {
+      background: rgba(9, 15, 28, 0.4);
+    }
+    .drawer-scroll::-webkit-scrollbar-thumb {
+      background: rgba(212, 163, 89, 0.45);
+      border-radius: 9999px;
+    }
+
+    @keyframes pulseRing {
+      0% {
+        transform: scale(0.95);
+        opacity: 0.85;
+      }
+      70% {
+        transform: scale(1.85);
+        opacity: 0;
+      }
+      100% {
+        transform: scale(1.85);
+        opacity: 0;
+      }
+    }
+
+    .my-loc-pulse {
+      animation: pulseRing 2.2s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+    }
+
+    @keyframes dashMarch {
+      to {
+        stroke-dashoffset: -24;
+      }
+    }
+
+    /* Static dashes: the route doesn't march (site rule: nothing hurried) */
+    .walking-route-animated { animation: none; }
+
+    /* Site motion rule: every change eases, about 0.7 s, ease-in-out. Nothing snaps. */
+    .transition, .transition-transform, .transition-all, .transition-colors, .transition-opacity {
+      transition-duration: 700ms !important;
+      transition-timing-function: ease-in-out !important;
+    }
+    .duration-300, .duration-200 { transition-duration: 800ms !important; }
+    .ease-out { transition-timing-function: ease-in-out !important; }
+    .my-loc-pulse { animation-duration: 3s; animation-timing-function: ease-in-out; }
+    /* Panels fade in and out instead of popping */
+    .fade-panel { transition: opacity 700ms ease-in-out, transform 700ms ease-in-out; }
+    .fade-panel.is-closed { opacity: 0; transform: translateY(-4px); pointer-events: none !important; }
+    #toastPill { transition: opacity 700ms ease-in-out; }
+    #toastPill.is-closed { opacity: 0; }
+    .leaflet-marker-icon .custom-teardrop-icon, .leaflet-tile { transition: opacity 700ms ease-in-out; }
+    .chip-on { background: #d4a359; color: #090f1c; border-color: #d4a359; }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+  </style>
+</head>
+<body class="relative w-full h-full select-none bg-midnight text-ivory">
+
+  <!-- Real Georeferenced Leaflet Map of Downtown Nashville -->
+  <div id="leafletMap"></div>
+
+  <!-- Subtle Tactile Grain & Vignette -->
+  <div class="fixed inset-0 grain-overlay pointer-events-none z-[5]"></div>
+  <div class="fixed inset-0 pointer-events-none z-[5]" style="background: radial-gradient(circle at 50% 45%, transparent 48%, rgba(6, 10, 20, 0.68) 100%);"></div>
+
+  <!-- TOP HEADER & CONTROLS -->
+  <header class="fixed top-0 left-0 right-0 z-30 px-3 pt-3 sm:px-6 sm:pt-5 pointer-events-none">
+    <div class="max-w-5xl mx-auto flex flex-col gap-2">
+      <!-- Row 1: Editorial Title + Weather Pill + Private My Location Trigger -->
+      <div class="flex items-start justify-between gap-2">
+        <div class="pointer-events-auto bg-midnight/85 backdrop-blur-md border border-brass/30 rounded-2xl px-3.5 py-2 shadow-2xl">
+          <div class="flex items-center gap-2">
+            <span class="inline-block w-2 h-2 rounded-full bg-electric animate-pulse"></span>
+            <a href="/travelmaps/" class="text-[10px] uppercase tracking-[0.2em] text-brass font-semibold hover:text-brasslight transition">Travel Maps • Dec 19–20</a>
+          </div>
+          <h1 class="font-serif text-xl sm:text-2xl font-bold tracking-tight text-ivory leading-tight">
+            Nashville <span class="italic text-brasslight font-semibold">Blues &amp; Bites</span>
+          </h1>
+        </div>
+
+        <!-- Right Quick Action Pills: Weather + Private My Location -->
+        <div class="flex items-center gap-2 pointer-events-auto">
+          <!-- NWS Weather Pill -->
+          <button id="weatherToggleBtn" type="button" class="flex items-center gap-2 bg-midnight/85 hover:bg-cobalt/90 backdrop-blur-md border border-brass/35 rounded-2xl px-3 py-2 shadow-xl transition active:scale-95">
+            <div class="text-right">
+              <div class="flex items-center justify-end gap-1.5">
+                <span id="weatherTemp" class="font-serif text-lg font-bold text-ivory leading-none">48°F</span>
+                <span id="weatherIcon" class="text-electric text-sm">☾</span>
+              </div>
+              <div id="weatherStatus" class="text-[10px] text-ivory/70 tracking-wide">BNA Live</div>
+            </div>
+          </button>
+
+          <!-- Private Self-Only GPS Location Pill -->
+          <button id="myLocationBtn" type="button" class="flex items-center gap-2 bg-cobalt/90 hover:bg-slateindigo backdrop-blur-md border border-electric/45 rounded-2xl px-3.5 py-2 shadow-xl transition active:scale-95">
+            <span id="myLocDotIndicator" class="w-2.5 h-2.5 rounded-full bg-electric/60 ring-2 ring-electric/30"></span>
+            <div class="text-left">
+              <div class="text-[11px] font-semibold text-ivory leading-tight">My Location</div>
+              <div id="myLocStatusSub" class="text-[10px] text-electric">Tap to Locate</div>
+            </div>
+          </button>
+        </div>
+      </div>
+
+      <!-- Row 2: Terrain Mode Switcher + Layers + Explore Scrub -->
+      <div class="flex flex-wrap items-center justify-between gap-2 pointer-events-auto">
+        <!-- Map Style Switcher: Midnight Street Map / 3D Hillshade + Contours / Brass Topographic Grid -->
+        <div class="inline-flex items-center bg-midnight/85 backdrop-blur-md border border-brass/30 rounded-full p-1 shadow-lg">
+          <button id="modeStreetBtn" type="button" class="px-2.5 sm:px-3 py-1 rounded-full text-[11px] font-semibold transition bg-brass text-midnight shadow">
+            Midnight Streets
+          </button>
+          <button id="modeHillshadeBtn" type="button" class="px-2.5 sm:px-3 py-1 rounded-full text-[11px] font-semibold transition text-ivory/80 hover:text-ivory">
+            3D Hillshade
+          </button>
+          <button id="modeTopoBtn" type="button" class="px-2.5 sm:px-3 py-1 rounded-full text-[11px] font-semibold transition text-ivory/80 hover:text-ivory">
+            Brass Topo
+          </button>
+        </div>
+
+        <!-- Right Map Utility Controls -->
+        <div class="flex items-center gap-1.5">
+          <!-- Shows by night: blues, rock, 80s -->
+          <button id="showsBtn" type="button" class="flex items-center gap-1.5 bg-brass/90 hover:bg-brasslight backdrop-blur-md border border-brass rounded-full px-3 py-1.5 text-[11px] font-semibold text-midnight shadow-lg transition">
+            <span>♫</span><span>Shows</span>
+          </button>
+          <!-- Explore Before We Go Walk Scrubber Toggle -->
+          <button id="exploreModeBtn" type="button" class="flex items-center gap-1.5 bg-midnight/85 hover:bg-cobalt backdrop-blur-md border border-brass/30 rounded-full px-3 py-1.5 text-[11px] font-medium text-brasslight shadow-lg transition active:scale-95">
+            <svg class="w-3.5 h-3.5 text-brass" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
+            </svg>
+            <span id="exploreBtnLabel">Walk Preview</span>
+          </button>
+
+          <!-- Layers Dropdown Toggle -->
+          <button id="layersBtn" type="button" class="flex items-center gap-1 bg-midnight/85 hover:bg-cobalt backdrop-blur-md border border-brass/30 rounded-full px-3 py-1.5 text-[11px] font-medium text-ivory/90 shadow-lg transition active:scale-95">
+            <svg class="w-3.5 h-3.5 text-electric" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
+            </svg>
+            <span>Layers</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Shows by night (blues / rock / 80s / soul) -->
+      <div id="showsPanel" class="hidden is-closed fade-panel pointer-events-auto bg-midnight/95 backdrop-blur-xl border border-brass/40 rounded-2xl p-3 shadow-2xl">
+        <div class="flex items-center justify-between gap-2 mb-2">
+          <div class="inline-flex bg-cobalt rounded-full p-0.5 border border-brass/30" role="tablist">
+            <button type="button" data-day="sat" class="day-tab px-3 py-1 rounded-full text-[11px] font-semibold transition">Sat Dec 19</button>
+            <button type="button" data-day="sun" class="day-tab px-3 py-1 rounded-full text-[11px] font-semibold transition">Sun Dec 20</button>
+          </div>
+          <button id="closeShowsBtn" type="button" aria-label="Close shows" class="w-7 h-7 rounded-full bg-cobalt border border-ivory/20 text-ivory text-xs transition hover:border-brass">✕</button>
+        </div>
+        <div class="flex flex-wrap gap-1.5 mb-2" id="genreChips">
+          <button type="button" data-genre="All" class="genre-chip px-2.5 py-0.5 rounded-full border border-brass/40 text-[11px] text-ivory/90 transition">All</button>
+          <button type="button" data-genre="Blues" class="genre-chip px-2.5 py-0.5 rounded-full border border-brass/40 text-[11px] text-ivory/90 transition">Blues</button>
+          <button type="button" data-genre="Rock" class="genre-chip px-2.5 py-0.5 rounded-full border border-brass/40 text-[11px] text-ivory/90 transition">Rock</button>
+          <button type="button" data-genre="80s" class="genre-chip px-2.5 py-0.5 rounded-full border border-brass/40 text-[11px] text-ivory/90 transition">80s</button>
+          <button type="button" data-genre="Soul" class="genre-chip px-2.5 py-0.5 rounded-full border border-brass/40 text-[11px] text-ivory/90 transition">Soul &amp; Funk</button>
+        </div>
+        <ul id="showsList" class="max-h-[46vh] overflow-y-auto drawer-scroll space-y-1.5 pr-1"></ul>
+        <p class="text-[10px] text-ivory/55 mt-2 leading-snug">From the Nashville Music Calendar, venue sites and Visit Music City, checked Dec 8. Lineups change, so tap a show's source before heading out.</p>
+      </div>
+
+      <!-- Expandable Weather Forecast Strip -->
+      <div id="weatherStrip" class="hidden pointer-events-auto bg-midnight/92 backdrop-blur-xl border border-brass/35 rounded-2xl p-3 shadow-2xl">
+        <div class="flex items-center justify-between mb-2">
+          <div>
+            <span class="text-[10px] uppercase tracking-[0.18em] text-brass font-semibold">National Weather Service • Downtown Nashville</span>
+            <p id="weatherSummaryText" class="text-xs text-ivory/85 mt-0.5">Crisp December evening ideal for Printers Alley blues &amp; hot chicken.</p>
+          </div>
+          <div class="text-right text-[10px] text-ivory/65">
+            <div>Sunset: <span class="text-brasslight font-semibold">4:38 PM CST</span></div>
+            <div id="weatherWind">Wind: 6 mph SW</div>
+          </div>
+        </div>
+        <div id="hourlyForecastRow" class="grid grid-cols-4 sm:grid-cols-6 gap-1.5 pt-2 border-t border-ivory/10"></div>
+      </div>
+
+      <!-- Expandable Layers Popover -->
+      <div id="layersPanel" class="hidden pointer-events-auto self-end bg-midnight/92 backdrop-blur-xl border border-brass/35 rounded-2xl p-3 w-64 shadow-2xl">
+        <div class="text-[10px] uppercase tracking-[0.18em] text-brass font-semibold mb-2">Live Map &amp; Data Overlays</div>
+        <div class="space-y-2 text-xs">
+          <label class="flex items-center justify-between cursor-pointer py-1">
+            <span class="text-ivory/90">Street Walking Tour Path</span>
+            <input type="checkbox" id="layerRoute" checked class="accent-amber-400 w-4 h-4 rounded" />
+          </label>
+          <label class="flex items-center justify-between cursor-pointer py-1">
+            <span class="text-ivory/90">My GPS Blue Dot (Private)</span>
+            <input type="checkbox" id="layerMyLoc" checked class="accent-sky-400 w-4 h-4 rounded" />
+          </label>
+          <label class="flex items-center justify-between cursor-pointer py-1">
+            <span class="text-ivory/90">Live RainViewer Radar</span>
+            <input type="checkbox" id="layerRadar" class="accent-sky-400 w-4 h-4 rounded" />
+          </label>
+          <label class="flex items-center justify-between cursor-pointer py-1">
+            <span class="text-ivory/90">Vinyl Groove Harmonics</span>
+            <input type="checkbox" id="layerVinyl" checked class="accent-amber-400 w-4 h-4 rounded" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Interactive Walk Scrubber Bar ("Explore Before We Go") -->
+      <div id="walkScrubberBar" class="hidden pointer-events-auto bg-midnight/92 backdrop-blur-xl border border-brass/40 rounded-2xl px-4 py-2.5 shadow-2xl">
+        <div class="flex items-center justify-between text-[11px] mb-1.5">
+          <span class="font-semibold text-brasslight">Explore Before We Go • Route Simulator</span>
+          <span id="walkProgressLabel" class="text-electric font-medium">Basecamp → Stop 1 (0.0 mi)</span>
+        </div>
+        <input id="walkSlider" type="range" min="0" max="100" value="0" class="w-full accent-amber-400 cursor-pointer h-1.5 bg-slateindigo rounded-lg" />
+      </div>
+    </div>
+  </header>
+
+  <!-- VINYL-INSPIRED COMPASS ROSE (Bottom-Left) -->
+  <div class="fixed bottom-28 sm:bottom-32 left-3 sm:left-6 z-20 pointer-events-none flex flex-col items-center gap-1.5">
+    <div class="relative w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-midnight/80 backdrop-blur-md border border-brass/40 shadow-xl flex items-center justify-center">
+      <!-- Vinyl grooves SVG -->
+      <svg class="w-12 h-12 sm:w-14 sm:h-14" viewBox="0 0 64 64" fill="none">
+        <circle cx="32" cy="32" r="28" stroke="#d4a359" stroke-opacity="0.3" stroke-width="0.75" />
+        <circle cx="32" cy="32" r="22" stroke="#38bdf8" stroke-opacity="0.25" stroke-width="0.75" stroke-dasharray="3 2" />
+        <circle cx="32" cy="32" r="15" stroke="#d4a359" stroke-opacity="0.4" stroke-width="0.75" />
+        <!-- Compass needles -->
+        <polygon points="32,6 35,32 32,29 29,32" fill="#d4a359" />
+        <polygon points="32,58 35,32 32,35 29,32" fill="#f5efe6" fill-opacity="0.45" />
+        <polygon points="6,32 32,29 29,32 32,35" fill="#f5efe6" fill-opacity="0.35" />
+        <polygon points="58,32 32,29 35,32 32,35" fill="#f5efe6" fill-opacity="0.35" />
+        <circle cx="32" cy="32" r="3" fill="#090f1c" stroke="#d4a359" stroke-width="1.5" />
+        <text x="32" y="13" text-anchor="middle" fill="#f5efe6" font-size="6" font-weight="700" font-family="Plus Jakarta Sans">N</text>
+      </svg>
+    </div>
+    <!-- Zoom & Recenter Mini Stack -->
+    <div class="pointer-events-auto flex items-center gap-1 bg-midnight/85 backdrop-blur-md border border-brass/30 rounded-full p-1 shadow-lg">
+      <button id="zoomInBtn" type="button" aria-label="Zoom in" class="w-7 h-7 rounded-full hover:bg-cobalt text-ivory text-sm font-bold flex items-center justify-center">+</button>
+      <button id="zoomOutBtn" type="button" aria-label="Zoom out" class="w-7 h-7 rounded-full hover:bg-cobalt text-ivory text-sm font-bold flex items-center justify-center">−</button>
+      <button id="recenterBtn" type="button" aria-label="Reset view" class="w-7 h-7 rounded-full hover:bg-cobalt text-brass flex items-center justify-center" title="Center Route">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M12 2v3m0 14v3M2 12h3m14 0h3" />
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- BOTTOM EDITORIAL TELEMETRY HUD (Matching Reference Screenshots) -->
+  <footer class="fixed bottom-0 left-0 right-0 z-20 pb-3 pt-6 px-4 pointer-events-none" style="background: linear-gradient(to top, rgba(9, 15, 28, 0.96) 45%, rgba(9, 15, 28, 0.65) 78%, transparent 100%);">
+    <div class="max-w-xl mx-auto flex flex-col items-center text-center pointer-events-auto">
+      <!-- Waypoint Pager: < 1 / 7 > -->
+      <div class="flex items-center gap-4 mb-0.5">
+        <button id="prevStopBtn" type="button" aria-label="Previous stop" class="w-8 h-8 rounded-full border border-ivory/35 bg-midnight/80 hover:border-brass hover:text-brass text-ivory flex items-center justify-center transition active:scale-90">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+          </svg>
+        </button>
+
+        <div class="font-serif text-2xl sm:text-3xl font-bold tracking-wider text-ivory">
+          <span id="hudIndex">1</span><span class="text-ivory/40 font-normal mx-1">/</span><span id="hudTotal" class="text-ivory/65 text-xl sm:text-2xl">7</span>
+        </div>
+
+        <button id="nextStopBtn" type="button" aria-label="Next stop" class="w-8 h-8 rounded-full border border-ivory/35 bg-midnight/80 hover:border-brass hover:text-brass text-ivory flex items-center justify-center transition active:scale-90">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+          </svg>
+        </button>
+      </div>
+
+      <!-- Editorial Metric Label -->
+      <div class="font-serif italic text-base sm:text-lg text-ivory/80 leading-none mb-1">
+        Elevation &amp; Walk Telemetry
+      </div>
+
+      <!-- Large Serif Elevation & Min/Max Readout -->
+      <div class="flex items-baseline justify-center gap-4 sm:gap-7">
+        <div class="text-right">
+          <div class="font-serif text-base sm:text-lg font-semibold text-ivory/75 leading-none">385 ft</div>
+          <div class="text-[9px] uppercase tracking-[0.2em] text-electric mt-0.5">River Bank</div>
+        </div>
+
+        <div class="px-3 py-0.5 border-x border-brass/30">
+          <div id="hudElevation" class="font-serif text-2xl sm:text-3xl font-bold text-brasslight leading-none">495 ft</div>
+          <div id="hudWalkMeta" class="text-[10px] uppercase tracking-[0.18em] text-ivory/75 mt-1">Basecamp • 0.0 mi</div>
+        </div>
+
+        <div class="text-left">
+          <div class="font-serif text-base sm:text-lg font-semibold text-ivory/75 leading-none">540 ft</div>
+          <div class="text-[9px] uppercase tracking-[0.2em] text-brass mt-0.5">Capitol Hill</div>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- SLIDE-OVER SMOKED-INDIGO VENUE DETAIL DRAWER -->
+  <aside id="detailDrawer" class="fixed inset-y-0 right-0 z-40 w-full sm:w-[420px] bg-cobalt/95 backdrop-blur-2xl border-l border-brass/35 shadow-2xl transform translate-x-full transition-transform duration-300 ease-out flex flex-col">
+    <!-- Drawer Header -->
+    <div class="flex items-center justify-between px-5 py-4 border-b border-ivory/10">
+      <div class="flex items-center gap-2">
+        <span id="drawerStopTag" class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-widest bg-brass/20 text-brasslight border border-brass/40">Basecamp</span>
+        <span id="drawerElevBadge" class="text-xs text-ivory/65 font-serif italic">495 ft elev.</span>
+      </div>
+      <button id="closeDrawerBtn" type="button" class="w-9 h-9 rounded-full bg-midnight/70 hover:bg-midnight border border-ivory/20 text-ivory flex items-center justify-center transition">
+        ✕
+      </button>
+    </div>
+
+    <!-- Drawer Scroll Body -->
+    <div class="flex-1 overflow-y-auto drawer-scroll px-5 py-4 space-y-5">
+      <!-- Atmospheric Venue Illustration Banner -->
+      <div id="drawerArtwork" class="w-full h-40 rounded-2xl overflow-hidden border border-brass/30 relative bg-midnight shadow-inner"></div>
+
+      <!-- Title & Address -->
+      <div>
+        <h2 id="drawerTitle" class="font-serif text-3xl font-bold text-ivory leading-tight">Home Base</h2>
+        <p id="drawerAddress" class="text-xs text-brasslight mt-1 flex items-center gap-1.5">
+          <span>Capitol District</span>
+        </p>
+      </div>
+
+      <!-- Hours & Live Stage Status -->
+      <div class="bg-midnight/75 border border-ivory/10 rounded-2xl p-3.5 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] uppercase tracking-[0.18em] text-electric font-semibold">Hours &amp; Set Schedule</span>
+          <span id="drawerWalkChip" class="text-[11px] font-medium text-ivory/80 bg-slateindigo px-2 py-0.5 rounded-full">0 min walk</span>
+        </div>
+        <p id="drawerHours" class="text-xs text-ivory/90 leading-relaxed"></p>
+        <div id="drawerCoverNote" class="hidden text-[11px] text-brasslight bg-brass/10 border border-brass/30 rounded-xl px-3 py-1.5"></div>
+      </div>
+
+      <!-- Editorial Vibe Description -->
+      <div>
+        <h3 class="font-serif italic text-lg text-brasslight mb-1">The Vibe</h3>
+        <p id="drawerDescription" class="text-sm text-ivory/85 leading-relaxed"></p>
+      </div>
+
+      <!-- Blues & Bites Order Recommendations -->
+      <div class="bg-midnight/60 border border-brass/25 rounded-2xl p-4">
+        <div class="flex items-center gap-2 mb-2.5">
+          <span class="text-brass text-sm">♫</span>
+          <h3 class="font-serif text-lg font-bold text-ivory">Picks &amp; Sets</h3>
+        </div>
+        <ul id="drawerPicks" class="space-y-2 text-xs text-ivory/90"></ul>
+      </div>
+
+      <!-- Tour Route & Leg-by-Leg Street Directions -->
+      <div class="bg-midnight/65 border border-electric/25 rounded-2xl p-4">
+        <div class="flex items-center justify-between mb-2">
+          <div class="flex items-center gap-2">
+            <span class="text-electric text-xs">◈</span>
+            <h3 class="font-serif text-lg font-bold text-ivory">Tour Route &amp; Leg Breakdown</h3>
+          </div>
+          <span class="text-[10px] uppercase tracking-wider text-brasslight font-semibold">All stops</span>
+        </div>
+        <p id="drawerLegSummary" class="text-[11px] text-ivory/75 mb-3 leading-relaxed"></p>
+        <div id="drawerLegList" class="space-y-2"></div>
+      </div>
+    </div>
+
+    <!-- Drawer Footer Navigation Links -->
+    <div class="p-4 border-t border-ivory/10 bg-midnight/85 grid grid-cols-2 gap-2.5">
+      <a id="appleMapsLink" href="#" target="_blank" rel="noopener noreferrer" class="flex items-center justify-center gap-1.5 py-3 px-3 rounded-xl bg-ivory text-midnight font-semibold text-xs hover:bg-brasslight transition shadow-lg">
+        <span>Apple Maps</span>
+        <span>↗</span>
+      </a>
+      <a id="googleMapsLink" href="#" target="_blank" rel="noopener noreferrer" class="flex items-center justify-center gap-1.5 py-3 px-3 rounded-xl bg-slateindigo border border-brass/40 text-ivory font-semibold text-xs hover:bg-deepblue transition shadow-lg">
+        <span>Google Maps</span>
+        <span>↗</span>
+      </a>
+    </div>
+  </aside>
+
+  <!-- Toast Notification Pill -->
+  <div id="toastPill" class="fixed top-24 left-1/2 -translate-x-1/2 z-50 hidden is-closed bg-brass text-midnight font-semibold text-xs px-4 py-2 rounded-full shadow-2xl">
+    Location updated
+  </div>
+
+  <!-- APPLICATION LOGIC (100% PRIVATE CLIENT-SIDE — ZERO TRACKING SERVERS) -->
+  <script>
+    const REDUCED = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // =========================================================================
+    // 1. CURATED NASHVILLE BLUES & BITES WAYPOINTS & LEG DIRECTIONS
+    // =========================================================================
+    const STOPS = [
+      {
+        id: 'hotel',
+        number: 1,
+        shortName: 'Home Base',
+        name: 'Home Base • Capitol District',
+        tag: 'Home Base',
+        category: 'Start • Capitol District',
+        address: 'Tennessee State Capitol, 600 Dr. Martin L. King Jr. Blvd, Nashville, TN 37243',
+        lat: 36.1659,
+        lng: -86.7844,
+        elev: 495,
+        walkDist: '0.0 mi',
+        walkMins: 'Home Base',
+        legTitle: 'Start in the Capitol District → Nashville Farmers’ Market',
+        legDirections: 'From the Capitol grounds, walk northwest down to the Bicentennial Mall and the Market House on Rosa L. Parks Blvd. Tap My Location once you’re in town for times from wherever you are.',
+        hours: 'Walk times are measured from here until My Location is on.',
+        coverNote: '',
+        description:
+          'The Capitol District, on the hill above downtown. Everything on this map is measured from here until you turn on My Location.',
+        picks: [
+          'Short downhill walk into historic Printers Alley',
+          'Easy home-base pit stop before heading to Broadway or The Gulch'
+        ],
+        iconType: 'hotel',
+        artTheme: 'hotel'
+      },
+      {
+        id: 'market',
+        number: 2,
+        shortName: "Nashville Farmers' Market",
+        name: "Nashville Farmers' Market",
+        tag: 'Stop 1 • Daytime Warm-Up',
+        category: 'Food Hall & Local Market',
+        address: '900 Rosa L Parks Blvd, Nashville, TN 37208',
+        lat: 36.1714,
+        lng: -86.7902,
+        elev: 465,
+        walkDist: '0.5 mi',
+        walkMins: '10 min walk',
+        legTitle: 'Leg 1: Home Base → Farmers’ Market (about 0.5 mi • 10 min)',
+        legDirections: 'Walk northwest past the Capitol and down through the Bicentennial Mall to 900 Rosa L. Parks Blvd. From here, head southeast down 4th Ave N & Union St to Printers Alley (0.6 mi • ~12 min).',
+        hours: 'Open Daily 8:00 AM – 6:00 PM (Ideal Sunday Dec 20 lunch stop)',
+        coverNote: '',
+        description:
+          'An easy northwest stroll along the Tennessee State Capitol grounds. Inside the Market House you’ll find two dozen local food stalls serving authentic Southern staples without the Broadway wait.',
+        picks: [
+          'Memphis-style pulled pork & brisket platters',
+          'Crispy Nashville hot chicken tenders & collard greens',
+          'Flaky spiced Jamaican beef patties & local craft brews'
+        ],
+        iconType: 'market',
+        artTheme: 'market'
+      },
+      {
+        id: 'skulls',
+        number: 3,
+        shortName: "Skull's Rainbow Room",
+        name: "Skull's Rainbow Room",
+        tag: 'Stop 2 • Pre-Show Supper',
+        category: '1948 Jazz & Blues Lounge', genres: ['Blues'],
+        address: '222 Printers Alley, Nashville, TN 37201',
+        lat: 36.1646,
+        lng: -86.7793,
+        elev: 448,
+        walkDist: '0.4 mi',
+        walkMins: '8 min walk',
+        legTitle: 'Leg 2: Farmers’ Market → Skull’s Rainbow Room (0.6 mi • 12 min)',
+        legDirections: 'Walk southeast past Bicentennial Mall & Capitol Hill onto Union St, turning right into historic Printers Alley between 3rd & 4th Ave N. Next stop is literally next door (20 ft).',
+        hours: 'Sat 5:00 PM – 2:00 AM • Sun Brunch 10 AM – 2 PM & Dinner 5 PM – 2 AM',
+        coverNote: 'Heads up: A $25 cover charge kicks in at 9:00 PM for late-night shows—arrive early for dinner & jazz!',
+        description:
+          'Tucked inside historic Printers Alley since 1948, Skull’s is a dimly lit, velvet-and-mahogany speakeasy where Etta James and Johnny Cash once hung out. Live jazz and blues sets accompany white-tablecloth Southern supper.',
+        picks: [
+          'Slow-roasted Prime Rib & horseradish cream',
+          'Pan-seared diver scallops over creamy grits',
+          'Smoked Old Fashioned or classic Manhattan at the checkerboard bar'
+        ],
+        iconType: 'sax',
+        artTheme: 'skulls'
+      },
+      {
+        id: 'bourbon',
+        number: 4,
+        shortName: 'Bourbon Street Blues',
+        name: 'Bourbon Street Blues and Boogie Bar',
+        tag: 'Stop 3 • Main Event Blues',
+        category: 'Electric Blues Juke Joint', genres: ['Blues'],
+        address: '220 Printers Alley, Nashville, TN 37201',
+        lat: 36.1645,
+        lng: -86.7794,
+        elev: 448,
+        walkDist: '0.4 mi',
+        walkMins: '8 min walk',
+        legTitle: 'Leg 3: Skull’s → Bourbon Street Blues (Next Door • 1 min)',
+        legDirections: 'Step out of Skull’s right next door to 220 Printers Alley. Afterward, walk south out of the alley onto Church St and down 4th/5th Ave to Assembly Food Hall (0.3 mi • ~6 min).',
+        hours: 'Live blues all day both days. Sat: Kenneth Wright & Friends 11:30 AM, Big Monti 3 PM, Piper and the Hard Times 6:30 PM • Sun: Gil Gann & Friends noon, Kenneth Wright & Friends 4 PM, Stacy Mitchhart Band 8 PM (all free per the listings)',
+        coverNote: 'Right next door to Skull’s in Printers Alley — zero tourist-country fluff, 100% raw blues.',
+        description:
+          'Downtown Nashville’s premier dedicated blues club. Styled after a French Quarter balcony juke joint with blistering electric blues guitarists, Hammond B3 organs, and horn sections all night long.',
+        picks: [
+          'Crawfish Étouffée & dark-roux Chicken & Sausage Gumbo',
+          'Crispy Shrimp or Catfish Po’boy dressed on French bread',
+          'Bourbon Street Hurricane while seated right by the stage rail'
+        ],
+        iconType: 'guitar',
+        artTheme: 'bourbon'
+      },
+      {
+        id: 'assembly',
+        number: 5,
+        shortName: 'Assembly Food Hall',
+        name: 'Assembly Food Hall (Fifth + Broadway)',
+        tag: 'Stop 4 • Food Hall Feast',
+        category: '30+ Eateries & Live Stages',
+        address: '5055 Broadway, Nashville, TN 37203',
+        lat: 36.1607,
+        lng: -86.7796,
+        elev: 472,
+        walkDist: '0.6 mi',
+        walkMins: '12 min walk',
+        legTitle: 'Leg 4: Printers Alley → Assembly Food Hall (0.3 mi • 6 min)',
+        legDirections: 'Head south out of Printers Alley across Church St and Commerce St straight into Fifth + Broadway. Layla’s Honky Tonk is right across Broadway (0.1 mi • ~2 min).',
+        hours: 'Sat until Midnight • Sun until 10:00 PM',
+        coverNote: '',
+        description:
+          'Just south of Printers Alley at Fifth + Broadway. Sample Nashville’s biggest culinary legends under one roof with live bands on the indoor and rooftop stages.',
+        picks: [
+          "Prince's Hot Chicken (the original Nashville hot chicken pioneer)",
+          "Hattie B's Hot Chicken or The Pharmacy Burger",
+          'Rooftop terrace views overlooking the Ryman Auditorium'
+        ],
+        iconType: 'drumstick',
+        artTheme: 'assembly'
+      },
+      {
+        id: 'laylas',
+        number: 6,
+        shortName: "Layla's Honky Tonk",
+        name: "Layla's Honky Tonk",
+        tag: 'Stop 5 • Roots Finale',
+        category: 'Classic Lower Broadway Roots', genres: ['Rock'],
+        address: '418 Broadway, Nashville, TN 37203',
+        lat: 36.1612,
+        lng: -86.7779,
+        elev: 440,
+        walkDist: '0.6 mi',
+        walkMins: '12 min walk',
+        legTitle: 'Leg 5: Assembly Food Hall → Layla’s Honky Tonk (0.1 mi • 2 min)',
+        legDirections: 'Cross Broadway to 418 Broadway between 4th & 5th Ave. To head back up to the Capitol District, walk north up 4th Ave N (about 0.6 mi • ~12 min).',
+        hours: 'Open Daily 11:00 AM – 3:00 AM • Always No Cover',
+        coverNote: 'No cover charge — authentic Americana, rockabilly, and classic outlaw country.',
+        description:
+          'Right across from Assembly Food Hall on Lower Broadway, Layla’s skips the modern pop-country sheen in favor of gritty, high-craft roots, Americana, and traditional country pickers.',
+        picks: [
+          'Cold domestic drafts & Tennessee whiskey neat',
+          'Front-window stage spot watching pedal steel & Telecaster licks',
+          'About a 12-minute walk north up 4th Ave N back to the Capitol District'
+        ],
+        iconType: 'acoustic',
+        artTheme: 'laylas'
+      },
+      {
+        id: 'stationinn',
+        number: 7,
+        shortName: 'The Station Inn',
+        name: 'The Station Inn (The Gulch)',
+        tag: 'Bonus • Short Rideshare',
+        category: 'Legendary Acoustic & Bluegrass',
+        address: '402 12th Ave S, Nashville, TN 37203',
+        lat: 36.1528,
+        lng: -86.7847,
+        elev: 488,
+        walkDist: '1.3 mi',
+        walkMins: '5 min Uber/Lyft',
+        legTitle: 'Bonus Leg: Lower Broadway → The Station Inn (1.3 mi • 5 min rideshare)',
+        legDirections: 'Take a quick 5-minute Uber/Lyft southwest along Broadway & 12th Ave S into The Gulch (402 12th Ave S).',
+        hours: 'Doors 7:00 PM Nightly • Famous Sunday Night Bluegrass Jam (Dec 20)',
+        coverNote: 'Cash/card at door, first-come wooden tables — Sunday night jam is a bucket-list Nashville tradition.',
+        description:
+          'A tiny concrete-block listening room in The Gulch that has hosted every acoustic and bluegrass legend since 1974. On Sunday night, touring virtuosos drop in unannounced for an unforgettable jam.',
+        picks: [
+          'Fresh-baked thin-crust pizza & cold pitchers of beer',
+          'Sunday Night Bluegrass Jam session (starts around 8:00 PM)',
+          'Intimate acoustics where every acoustic flatpick rings crystal clear'
+        ],
+        iconType: 'banjo',
+        artTheme: 'stationinn'
+      },
+      {
+        id: 'lindsley', number: 8, shortName: '3rd and Lindsley', name: '3rd and Lindsley',
+        tag: '80s • Sat 8 PM', category: 'Live Music Club • SoBro', genres: ['80s', 'Rock'],
+        address: '818 3rd Ave S, Nashville, TN 37210', lat: 36.1521, lng: -86.7700, elev: null, ride: true,
+        legTitle: 'Rideshare: Downtown → 3rd and Lindsley (~1 mi south)',
+        legDirections: 'About a mile south of Broadway in SoBro. A short Uber/Lyft, or a 20-minute walk down 3rd Ave S.',
+        hours: 'Sat, Dec 19 • 8:00 PM: Rubiks Groove Christmas Spectacular!',
+        coverNote: 'Tickets through the venue: get them ahead of time.',
+        description: 'Rubiks Groove is a costumed Nashville tribute band covering 80s (plus 90s and 00s) hits. Their Christmas show is the 80s night of the trip.',
+        picks: ['Sat 8:00 PM: Rubiks Groove Christmas Spectacular!', 'Sun 7:30 PM: Good Vibes Only Holiday Celebration (soul)'],
+        iconType: 'eighties', artTheme: 'lindsley'
+      },
+      {
+        id: 'brooklynbowl', number: 9, shortName: 'Brooklyn Bowl', name: 'Brooklyn Bowl Nashville',
+        tag: 'Rock • Sat 8 PM', category: 'Concert Hall & Bowling • Germantown', genres: ['Rock'],
+        address: '925 3rd Ave N, Nashville, TN 37201', lat: 36.1726, lng: -86.7833, elev: null,
+        legTitle: 'Walk: Farmers’ Market → Brooklyn Bowl (Germantown)',
+        legDirections: 'A few blocks northeast of the Farmers’ Market in Germantown.',
+        hours: 'Sat, Dec 19 • 8:00 PM: Grahame Lesh & Friends',
+        coverNote: '',
+        description: 'Concert hall with bowling lanes. Saturday brings Grahame Lesh & Friends.',
+        picks: ['Sat 8:00 PM: Grahame Lesh & Friends'],
+        iconType: 'guitar', artTheme: 'bowl'
+      },
+      {
+        id: 'basementeast', number: 10, shortName: 'The Basement East', name: 'The Basement East',
+        tag: 'Soul & Funk • Sat 7:30 PM', category: 'Rock Club • East Nashville', genres: ['Soul', 'Rock'],
+        address: '917 Woodland St, Nashville, TN 37206', lat: 36.1755, lng: -86.7555, elev: null, ride: true,
+        legTitle: 'Rideshare: Downtown → The Basement East (across the river)',
+        legDirections: 'Across the Cumberland in East Nashville. A short Uber/Lyft over the Woodland St bridge.',
+        hours: 'Sat, Dec 19 • 7:30 PM: Johny Jackson’s Soul Satisfaction: Christmas Funktacular!!!',
+        coverNote: '',
+        description: 'East Nashville club. Saturday is a soul and funk Christmas party.',
+        picks: ['Sat 7:30 PM: Johny Jackson’s Soul Satisfaction: Christmas Funktacular!!!'],
+        iconType: 'sax', artTheme: 'basement'
+      },
+      {
+        id: 'fivespot', number: 11, shortName: 'The 5 Spot', name: 'The 5 Spot',
+        tag: 'Rock & R&B • Sat 9 PM', category: 'Neighborhood Bar • East Nashville', genres: ['Rock', 'Soul', 'Blues'],
+        address: '1006 Forrest Ave, Nashville, TN 37206', lat: 36.1786, lng: -86.7508, elev: null, ride: true,
+        legTitle: 'Rideshare: Downtown → The 5 Spot (Five Points)',
+        legDirections: 'Five Points in East Nashville, near The Basement East.',
+        hours: 'Sat, Dec 19 • 6:00 PM: Henry Bright w/ Emma Milani ($10) • 9:00 PM: Superjolly ($10)',
+        coverNote: '$10 per show, per the listing.',
+        description: 'Small East Nashville bar. Saturday has a bluegrass and blues early show, then Superjolly (R&B and rock) late.',
+        picks: ['Sat 6:00 PM: Henry Bright w/ Emma Milani', 'Sat 9:00 PM: Superjolly'],
+        iconType: 'guitar', artTheme: 'fivespot'
+      },
+      {
+        id: 'scoreboard', number: 12, shortName: 'Scoreboard Bar & Grill', name: 'Scoreboard Bar & Grill',
+        tag: '80s • Sun 4 PM', category: 'Sports Bar • Music Valley', genres: ['80s'],
+        address: '2408 Music Valley Dr, Nashville, TN 37214', lat: 36.2180, lng: -86.6962, elev: null, ride: true,
+        legTitle: 'Rideshare: Downtown → Scoreboard (Music Valley, ~15 min drive)',
+        legDirections: 'Out by Opryland in Music Valley, about 9 miles northeast. Uber/Lyft both ways.',
+        hours: 'Sat, Dec 19 • 6:00 PM: Yacht Rock Christmas Special • Sun, Dec 20 • 4:00–7:00 PM: The Spazmatics (free)',
+        coverNote: 'The Spazmatics are free on Sundays, 4–7 PM, per Visit Music City.',
+        description: 'The Spazmatics play 80s new wave and pop in full nerd costume. A Sunday afternoon show that’s easy to fit in before dinner.',
+        picks: ['Sun 4:00–7:00 PM: The Spazmatics (80s)', 'Sat 6:00 PM: Yacht Rock Christmas Special'],
+        iconType: 'eighties', artTheme: 'scoreboard'
+      }
+    ];
+
+    // Street-accurate downtown walking route coordinates (Gay St -> Charlotte/Capitol -> Rosa L Parks -> 4th Ave/Union -> Printers Alley -> Church St -> 4th/5th Ave -> Broadway)
+    const WALKING_ROUTE_COORDS = [
+      [36.1659, -86.7844], // 1. Home Base (Capitol grounds)
+      [36.1684, -86.7842], // Southwest along James Robertson / Capitol Hill
+      [36.1674, -86.7876], // Charlotte Ave to Rosa L Parks Blvd
+      [36.1714, -86.7902], // 2. Nashville Farmers' Market (900 Rosa L Parks Blvd)
+      [36.1674, -86.7876], // Return south along Rosa L Parks Blvd
+      [36.1659, -86.7822], // East on Charlotte Ave / Union St
+      [36.1653, -86.7798], // Enter Printers Alley north entrance
+      [36.1646, -86.7793], // 3. Skull's Rainbow Room (222 Printers Alley)
+      [36.1645, -86.7794], // 4. Bourbon Street Blues (220 Printers Alley)
+      [36.1631, -86.7785], // South out of Printers Alley to Church St
+      [36.1627, -86.7803], // West on Church St to 5th Ave N
+      [36.1607, -86.7796], // 5. Assembly Food Hall (Fifth + Broadway)
+      [36.1612, -86.7779]  // 6. Layla's Honky Tonk (418 Broadway)
+    ];
+
+    const RIDESHARE_ROUTE_COORDS = [
+      [36.1612, -86.7779], // Layla's Honky Tonk (418 Broadway)
+      [36.1594, -86.7826], // Southwest along Broadway to 12th Ave
+      [36.1558, -86.7844], // South on 12th Ave S into The Gulch
+      [36.1528, -86.7847]  // 7. The Station Inn (402 12th Ave S)
+    ];
+
+    // =========================================================================
+    // 2. APPLICATION STATE (100% LOCAL & PRIVATE)
+    // =========================================================================
+    const state = {
+      selectedIndex: 0,
+      mapStyle: 'streets', // 'streets' | 'hillshade' | 'topo'
+      layers: {
+        route: true,
+        myLoc: true,
+        radar: false,
+        vinyl: true
+      },
+      walkProgress: 0, // 0..100
+      exploreActive: false,
+      trackingMyGps: false,
+      gpsWatchId: null,
+      myGpsCoords: null,
+      myGpsAccuracy: null
+    };
+
+    // =========================================================================
+    // 3. NATIONAL WEATHER SERVICE LIVE FEED (api.weather.gov)
+    // =========================================================================
+    async function loadNashvilleWeather() {
+      const tempEl = document.getElementById('weatherTemp');
+      const statusEl = document.getElementById('weatherStatus');
+      const summaryEl = document.getElementById('weatherSummaryText');
+      const windEl = document.getElementById('weatherWind');
+      const hourlyRow = document.getElementById('hourlyForecastRow');
+
+      const fallbackHours = [
+        { time: '5 PM', temp: 49, icon: '☾', desc: 'Clear' },
+        { time: '7 PM', temp: 46, icon: '☾', desc: 'Crisp' },
+        { time: '9 PM', temp: 43, icon: '★', desc: 'Clear' },
+        { time: '11 PM', temp: 41, icon: '★', desc: 'Cool' },
+        { time: '1 AM', temp: 39, icon: '☾', desc: 'Calm' },
+        { time: '10 AM', temp: 47, icon: '☀', desc: 'Sunny' }
+      ];
+
+      function renderHourly(items) {
+        hourlyRow.innerHTML = items
+          .map(
+            (h) => `
+            <div class="bg-cobalt/80 border border-ivory/10 rounded-xl p-2 text-center">
+              <div class="text-[10px] text-ivory/65">${h.time}</div>
+              <div class="text-sm text-electric my-0.5">${h.icon}</div>
+              <div class="font-serif text-sm font-bold text-ivory">${h.temp}°</div>
+              <div class="text-[9px] text-brasslight truncate">${h.desc}</div>
+            </div>`
+          )
+          .join('');
+      }
+
+      renderHourly(fallbackHours);
+
+      try {
+        const pointRes = await fetch('https://api.weather.gov/points/36.1627,-86.7816', {
+          headers: { Accept: 'application/geo+json' }
+        });
+        if (!pointRes.ok) throw new Error('NWS points unavailable');
+        const pointData = await pointRes.json();
+        const hourlyUrl = pointData.properties?.forecastHourly;
+        if (!hourlyUrl) throw new Error('No hourly URL');
+
+        const forecastRes = await fetch(hourlyUrl, {
+          headers: { Accept: 'application/geo+json' }
+        });
+        if (!forecastRes.ok) throw new Error('NWS hourly unavailable');
+        const forecastData = await forecastRes.json();
+        const periods = forecastData.properties?.periods || [];
+
+        if (periods.length > 0) {
+          const current = periods[0];
+          tempEl.textContent = `${current.temperature}°${current.temperatureUnit}`;
+          statusEl.textContent = `NWS • ${current.shortForecast.split(' ')[0]}`;
+          summaryEl.textContent = `Current Downtown Nashville: ${current.shortForecast}, ${current.temperature}°${current.temperatureUnit}.`;
+          windEl.textContent = `Wind: ${current.windSpeed} ${current.windDirection}`;
+
+          const nextSix = periods.slice(0, 6).map((p) => {
+            const dt = new Date(p.startTime);
+            const hourStr = dt.toLocaleTimeString([], { hour: 'numeric' });
+            const isNight = !p.isDaytime;
+            const icon = p.shortForecast.toLowerCase().includes('rain')
+              ? '☔'
+              : isNight
+              ? '☾'
+              : '☀';
+            return {
+              time: hourStr,
+              temp: p.temperature,
+              icon,
+              desc: p.shortForecast.split(' ')[0]
+            };
+          });
+          renderHourly(nextSix);
+        }
+      } catch (err) {
+        statusEl.textContent = 'Dec 19–20 Est.';
+      }
+    }
+
+    // =========================================================================
+    // 4. GEOSPATIAL HAVERSINE DISTANCE HELPER
+    // =========================================================================
+    function haversineMiles(lat1, lng1, lat2, lng2) {
+      const toRad = (deg) => (deg * Math.PI) / 180;
+      const R = 3958.8; // Earth radius in miles
+      const dLat = toRad(lat2 - lat1);
+      const dLng = toRad(lng2 - lng1);
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+      return R * c;
+    }
+
+    function getDynamicWalkTelemetry(stop) {
+      // Uses the live GPS blue dot if active in Nashville; otherwise measures from Home Base
+      const origin = state.myGpsCoords || { lat: STOPS[0].lat, lng: STOPS[0].lng };
+      if (!state.myGpsCoords && stop.id === 'hotel') {
+        return { distLabel: '0.0 mi', timeLabel: 'Home Base' };
+      }
+      const straightMiles = haversineMiles(origin.lat, origin.lng, stop.lat, stop.lng);
+      const gridMiles = Math.max(0.03, straightMiles * 1.25);
+      const mins = Math.max(1, Math.round(gridMiles * 20)); // ~3 mph walking speed
+      if (stop.id === 'stationinn' || stop.ride || gridMiles > 1.6) {
+        const rideMins = Math.max(5, Math.round(4 + straightMiles * 1.3 * 2.2));
+        return { distLabel: `${gridMiles.toFixed(1)} mi`, timeLabel: `~${rideMins} min Uber/Lyft` };
+      }
+      const prefix = state.myGpsCoords ? 'From you: ' : '';
+      return {
+        distLabel: `${gridMiles.toFixed(1)} mi`,
+        timeLabel: `${prefix}${mins} min walk`
+      };
+    }
+
+    // =========================================================================
+    // 5. LEAFLET REAL GEOREFERENCED STREET & TOPOGRAPHIC MAP ENGINE
+    // =========================================================================
+    let map = null;
+    let baseDarkLayer = null;
+    let hillshadeLayer = null;
+    let hillshadeStreetLabels = null;
+    let topoLayer = null;
+    let rainRadarLayer = null;
+    let routeGlowLine = null;
+    let routeDashLine = null;
+    let rideshareLine = null;
+    let vinylGroup = null;
+    let stopMarkers = [];
+    let myLocationMarker = null;
+    let myAccuracyCircle = null;
+    let previewWalkerMarker = null;
+    let floatingPreviewMarker = null;
+
+    function initLeafletMap() {
+      map = L.map('leafletMap', {
+        center: [36.1656, -86.7812],
+        zoom: 15,
+        minZoom: 13,
+        maxZoom: 19,
+        zoomControl: false,
+        attributionControl: false
+      });
+
+      // Layer 1: Midnight Streets (CARTO Dark Matter styled in midnight navy & warm brass)
+      baseDarkLayer = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+        {
+          maxZoom: 19,
+          maxNativeZoom: 16,
+          className: 'midnight-tiles'
+        }
+      ).addTo(map);
+
+      // Street names on top of the dark base (also Esri, no key)
+      L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+        { maxZoom: 19, maxNativeZoom: 16, pane: 'overlayPane', opacity: 0.95 }
+      ).addTo(map);
+
+      // Layer 2: 3D Hillshade + Street Labels Overlay
+      hillshadeLayer = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Elevation/World_Hillshade/MapServer/tile/{z}/{y}/{x}',
+        {
+          maxZoom: 18,
+          opacity: 0.62,
+          className: 'hillshade-tiles'
+        }
+      );
+
+      hillshadeStreetLabels = L.tileLayer(
+        'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+        {
+          maxZoom: 19,
+          maxNativeZoom: 16,
+          opacity: 0.92
+        }
+      );
+
+      // Layer 3: Brass Topo (OpenTopoMap elevation contour lines)
+      topoLayer = L.tileLayer(
+        'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+        {
+          subdomains: 'abc',
+          maxZoom: 17,
+          opacity: 0.8,
+          className: 'topo-contour-tiles'
+        }
+      );
+
+      // Live RainViewer Precipitation Radar Overlay
+      loadRainViewerLayer();
+
+      // Street-Accurate Walking Tour Path Polyline
+      routeGlowLine = L.polyline(WALKING_ROUTE_COORDS, {
+        color: '#d4a359',
+        weight: 9,
+        opacity: 0.25,
+        lineCap: 'round',
+        lineJoin: 'round'
+      }).addTo(map);
+
+      routeDashLine = L.polyline(WALKING_ROUTE_COORDS, {
+        color: '#38bdf8',
+        weight: 3.2,
+        opacity: 0.95,
+        dashArray: '8, 8',
+        lineCap: 'round',
+        lineJoin: 'round',
+        className: 'walking-route-animated'
+      }).addTo(map);
+
+      // Dashed Short-Rideshare Connector to The Station Inn (The Gulch)
+      rideshareLine = L.polyline(RIDESHARE_ROUTE_COORDS, {
+        color: '#d4a359',
+        weight: 2.5,
+        opacity: 0.72,
+        dashArray: '4, 8',
+        lineCap: 'round'
+      }).addTo(map);
+
+      // Vinyl Groove Harmonic Rings radiating from Printers Alley (220 Printers Alley)
+      vinylGroup = L.layerGroup().addTo(map);
+      const alleyLatLng = [36.1645, -86.7794];
+      [140, 280, 420, 560, 700].forEach((radiusMeters, idx) => {
+        L.circle(alleyLatLng, {
+          radius: radiusMeters,
+          color: idx % 2 === 0 ? '#d4a359' : '#38bdf8',
+          weight: 1,
+          opacity: 0.22,
+          fill: false,
+          dashArray: idx % 2 === 1 ? '4 6' : null,
+          interactive: false
+        }).addTo(vinylGroup);
+      });
+
+      buildMapMarkers();
+    }
+
+    async function loadRainViewerLayer() {
+      try {
+        const res = await fetch('https://api.rainviewer.com/public/weather-maps.json');
+        if (!res.ok) return;
+        const data = await res.json();
+        const pastFrames = data?.radar?.past || [];
+        if (pastFrames.length > 0) {
+          const latest = pastFrames[pastFrames.length - 1];
+          rainRadarLayer = L.tileLayer(
+            `${data.host}${latest.path}/256/{z}/{x}/{y}/2/1_1.png`,
+            {
+              opacity: 0.55,
+              maxZoom: 18,
+              zIndex: 8
+            }
+          );
+          if (state.layers.radar) {
+            rainRadarLayer.addTo(map);
+          }
+        }
+      } catch (err) {
+        console.warn('RainViewer radar unavailable:', err.message);
+      }
+    }
+
+    function setMapStyle(styleMode) {
+      state.mapStyle = styleMode;
+
+      if (map.hasLayer(hillshadeLayer)) map.removeLayer(hillshadeLayer);
+      if (map.hasLayer(hillshadeStreetLabels)) map.removeLayer(hillshadeStreetLabels);
+      if (map.hasLayer(topoLayer)) map.removeLayer(topoLayer);
+      if (!map.hasLayer(baseDarkLayer)) baseDarkLayer.addTo(map);
+
+      if (styleMode === 'hillshade') {
+        hillshadeLayer.addTo(map);
+        hillshadeStreetLabels.addTo(map);
+      } else if (styleMode === 'topo') {
+        topoLayer.addTo(map);
+      }
+
+      const activeClass = 'px-2.5 sm:px-3 py-1 rounded-full text-[11px] font-semibold transition bg-brass text-midnight shadow';
+      const inactiveClass = 'px-2.5 sm:px-3 py-1 rounded-full text-[11px] font-semibold transition text-ivory/80 hover:text-ivory';
+
+      document.getElementById('modeStreetBtn').className = styleMode === 'streets' ? activeClass : inactiveClass;
+      document.getElementById('modeHillshadeBtn').className = styleMode === 'hillshade' ? activeClass : inactiveClass;
+      document.getElementById('modeTopoBtn').className = styleMode === 'topo' ? activeClass : inactiveClass;
+    }
+
+    // =========================================================================
+    // 6. TEARDROP PINS, PRIVATE GPS BLUE DOT & FLOATING PREVIEW CARD
+    // =========================================================================
+    function getPinSvgIcon(type) {
+      switch (type) {
+        case 'hotel':
+          return `<svg class="w-4 h-4 text-midnight" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M3 21h18M5 21V7l8-4v18M19 21V11l-6-4M9 9v.01M9 12v.01M9 15v.01"/></svg>`;
+        case 'market':
+          return `<svg class="w-4 h-4 text-midnight" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4zM3 6h18M16 10a4 4 0 01-8 0"/></svg>`;
+        case 'sax':
+          return `<svg class="w-4 h-4 text-midnight" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`;
+        case 'guitar':
+          return `<svg class="w-4 h-4 text-midnight" fill="currentColor" viewBox="0 0 24 24"><path d="M19.59 3.59a2.42 2.42 0 00-3.42 0l-2.3 2.3-1.15-1.15-1.41 1.41 1.15 1.15-2.6 2.6A5.5 5.5 0 004.5 14.5 5.5 5.5 0 0010 20a5.5 5.5 0 004.6-5.36l2.6-2.6 1.15 1.15 1.41-1.41-1.15-1.15 2.3-2.3a2.42 2.42 0 000-3.42l-1.32-1.32zM9.5 16a1.5 1.5 0 110-3 1.5 1.5 0 010 3z"/></svg>`;
+        case 'drumstick':
+          return `<svg class="w-4 h-4 text-midnight" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M15.4 15.63a7.875 6 135 1 1 6.23-6.23 4.5 3.43 135 0 0-6.23 6.23"/><path d="M8.29 12.71l-3.58 3.58a2 2 0 102.83 2.83l3.58-3.58"/></svg>`;
+        case 'eighties':
+          return `<svg class="w-4 h-4 text-midnight" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="8.5" cy="12" r="2"/><circle cx="15.5" cy="12" r="2"/><path d="M10.5 12h3"/></svg>`;
+        case 'acoustic':
+          return `<svg class="w-4 h-4 text-midnight" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>`;
+        default:
+          return `<svg class="w-4 h-4 text-midnight" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M12 2l3 7h7l-5.5 4.5L18.5 21 12 16.5 5.5 21l2-7.5L2 9h7l3-7z"/></svg>`;
+      }
+    }
+
+    function getVenueArtworkSVG(theme) {
+      const scenes = {
+        lindsley: `
+          <svg viewBox="0 0 320 140" class="w-full h-full object-cover">
+            <rect width="320" height="140" fill="#151a3a"/>
+            <circle cx="160" cy="70" r="54" fill="none" stroke="#f472b6" stroke-opacity="0.35"/>
+            <circle cx="160" cy="70" r="40" fill="none" stroke="#d4a359" stroke-opacity="0.3" stroke-dasharray="3 3"/>
+            <circle cx="160" cy="70" r="26" fill="none" stroke="#f472b6" stroke-opacity="0.25"/>
+            <circle cx="160" cy="70" r="5" fill="#d4a359"/>
+            <text x="160" y="64" text-anchor="middle" fill="#f5efe6" font-family="Cormorant Garamond, serif" font-size="20" font-weight="700">3RD &amp; LINDSLEY</text>
+            <text x="160" y="84" text-anchor="middle" fill="#f472b6" font-family="Inter, sans-serif" font-size="9" letter-spacing="2">RUBIKS GROOVE • 80s</text>
+          </svg>`,
+        bowl: `
+          <svg viewBox="0 0 320 140" class="w-full h-full object-cover">
+            <rect width="320" height="140" fill="#12203a"/>
+            <circle cx="160" cy="70" r="54" fill="none" stroke="#38bdf8" stroke-opacity="0.35"/>
+            <circle cx="160" cy="70" r="40" fill="none" stroke="#d4a359" stroke-opacity="0.3" stroke-dasharray="3 3"/>
+            <circle cx="160" cy="70" r="26" fill="none" stroke="#38bdf8" stroke-opacity="0.25"/>
+            <circle cx="160" cy="70" r="5" fill="#d4a359"/>
+            <text x="160" y="64" text-anchor="middle" fill="#f5efe6" font-family="Cormorant Garamond, serif" font-size="20" font-weight="700">BROOKLYN BOWL</text>
+            <text x="160" y="84" text-anchor="middle" fill="#38bdf8" font-family="Inter, sans-serif" font-size="9" letter-spacing="2">ROCK • GERMANTOWN</text>
+          </svg>`,
+        basement: `
+          <svg viewBox="0 0 320 140" class="w-full h-full object-cover">
+            <rect width="320" height="140" fill="#1a1530"/>
+            <circle cx="160" cy="70" r="54" fill="none" stroke="#e8c488" stroke-opacity="0.35"/>
+            <circle cx="160" cy="70" r="40" fill="none" stroke="#d4a359" stroke-opacity="0.3" stroke-dasharray="3 3"/>
+            <circle cx="160" cy="70" r="26" fill="none" stroke="#e8c488" stroke-opacity="0.25"/>
+            <circle cx="160" cy="70" r="5" fill="#d4a359"/>
+            <text x="160" y="64" text-anchor="middle" fill="#f5efe6" font-family="Cormorant Garamond, serif" font-size="20" font-weight="700">THE BASEMENT EAST</text>
+            <text x="160" y="84" text-anchor="middle" fill="#e8c488" font-family="Inter, sans-serif" font-size="9" letter-spacing="2">SOUL • FUNK • ROCK</text>
+          </svg>`,
+        fivespot: `
+          <svg viewBox="0 0 320 140" class="w-full h-full object-cover">
+            <rect width="320" height="140" fill="#131f33"/>
+            <circle cx="160" cy="70" r="54" fill="none" stroke="#38bdf8" stroke-opacity="0.35"/>
+            <circle cx="160" cy="70" r="40" fill="none" stroke="#d4a359" stroke-opacity="0.3" stroke-dasharray="3 3"/>
+            <circle cx="160" cy="70" r="26" fill="none" stroke="#38bdf8" stroke-opacity="0.25"/>
+            <circle cx="160" cy="70" r="5" fill="#d4a359"/>
+            <text x="160" y="64" text-anchor="middle" fill="#f5efe6" font-family="Cormorant Garamond, serif" font-size="20" font-weight="700">THE 5 SPOT</text>
+            <text x="160" y="84" text-anchor="middle" fill="#38bdf8" font-family="Inter, sans-serif" font-size="9" letter-spacing="2">ROCK • R&amp;B • FIVE POINTS</text>
+          </svg>`,
+        scoreboard: `
+          <svg viewBox="0 0 320 140" class="w-full h-full object-cover">
+            <rect width="320" height="140" fill="#1b1636"/>
+            <circle cx="160" cy="70" r="54" fill="none" stroke="#f472b6" stroke-opacity="0.35"/>
+            <circle cx="160" cy="70" r="40" fill="none" stroke="#d4a359" stroke-opacity="0.3" stroke-dasharray="3 3"/>
+            <circle cx="160" cy="70" r="26" fill="none" stroke="#f472b6" stroke-opacity="0.25"/>
+            <circle cx="160" cy="70" r="5" fill="#d4a359"/>
+            <text x="160" y="64" text-anchor="middle" fill="#f5efe6" font-family="Cormorant Garamond, serif" font-size="20" font-weight="700">THE SPAZMATICS</text>
+            <text x="160" y="84" text-anchor="middle" fill="#f472b6" font-family="Inter, sans-serif" font-size="9" letter-spacing="2">80s • MUSIC VALLEY</text>
+          </svg>`,
+        hotel: `
+          <svg viewBox="0 0 320 140" class="w-full h-full object-cover">
+            <defs>
+              <linearGradient id="gHotel" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#0f1b33"/><stop offset="100%" stop-color="#263f6b"/>
+              </linearGradient>
+            </defs>
+            <rect width="320" height="140" fill="url(#gHotel)"/>
+            <circle cx="265" cy="34" r="18" fill="#d4a359" fill-opacity="0.22"/>
+            <path d="M0 115 Q80 95 160 110 T320 100 L320 140 L0 140 Z" fill="#090f1c"/>
+            <rect x="65" y="38" width="64" height="75" rx="3" fill="#182947" stroke="#d4a359" stroke-width="1.2"/>
+            <rect x="75" y="48" width="10" height="10" fill="#e8c488" fill-opacity="0.85"/>
+            <rect x="93" y="48" width="10" height="10" fill="#38bdf8" fill-opacity="0.7"/>
+            <rect x="111" y="48" width="10" height="10" fill="#e8c488" fill-opacity="0.85"/>
+            <rect x="75" y="66" width="10" height="10" fill="#38bdf8" fill-opacity="0.6"/>
+            <rect x="93" y="66" width="10" height="10" fill="#e8c488" fill-opacity="0.85"/>
+            <text x="152" y="75" fill="#f5efe6" font-family="Cormorant Garamond, serif" font-size="18" font-weight="700">HOME BASE</text>
+            <text x="152" y="92" fill="#d4a359" font-family="Inter, sans-serif" font-size="9" letter-spacing="2">CAPITOL DISTRICT</text>
+          </svg>`,
+        market: `
+          <svg viewBox="0 0 320 140" class="w-full h-full object-cover">
+            <rect width="320" height="140" fill="#13223d"/>
+            <path d="M20 115 L160 42 L300 115 Z" fill="#1c3157" stroke="#d4a359" stroke-width="1.5"/>
+            <circle cx="160" cy="76" r="16" fill="#d4a359" fill-opacity="0.25" stroke="#d4a359"/>
+            <text x="160" y="102" text-anchor="middle" fill="#f5efe6" font-family="Cormorant Garamond, serif" font-size="17" font-weight="700">MARKET HOUSE BITES</text>
+            <text x="160" y="118" text-anchor="middle" fill="#38bdf8" font-family="Inter, sans-serif" font-size="9" letter-spacing="2">BBQ • HOT CHICKEN • PATTIES</text>
+          </svg>`,
+        skulls: `
+          <svg viewBox="0 0 320 140" class="w-full h-full object-cover">
+            <rect width="320" height="140" fill="#0d1526"/>
+            <rect x="18" y="18" width="284" height="104" rx="10" fill="none" stroke="#d4a359" stroke-opacity="0.5" stroke-dasharray="4 3"/>
+            <circle cx="82" cy="70" r="32" fill="#24385c" stroke="#d4a359" stroke-width="1.5"/>
+            <text x="82" y="75" text-anchor="middle" fill="#e8c488" font-family="Cormorant Garamond, serif" font-style="italic" font-size="18">1948</text>
+            <text x="132" y="64" fill="#f5efe6" font-family="Cormorant Garamond, serif" font-size="20" font-weight="700">RAINBOW ROOM</text>
+            <text x="132" y="83" fill="#38bdf8" font-family="Inter, sans-serif" font-size="9.5" letter-spacing="1.8">PRINTERS ALLEY SUPPER &amp; JAZZ</text>
+          </svg>`,
+        bourbon: `
+          <svg viewBox="0 0 320 140" class="w-full h-full object-cover">
+            <defs>
+              <radialGradient id="gBlues" cx="0.3" cy="0.5" r="0.7">
+                <stop offset="0%" stop-color="#1d4ed8" stop-opacity="0.55"/><stop offset="100%" stop-color="#090f1c"/>
+              </radialGradient>
+            </defs>
+            <rect width="320" height="140" fill="url(#gBlues)"/>
+            <circle cx="75" cy="70" r="42" fill="none" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1.5"/>
+            <circle cx="75" cy="70" r="26" fill="none" stroke="#d4a359" stroke-opacity="0.65" stroke-width="1.2"/>
+            <circle cx="75" cy="70" r="6" fill="#d4a359"/>
+            <text x="135" y="64" fill="#38bdf8" font-family="Cormorant Garamond, serif" font-size="21" font-weight="700">ELECTRIC BLUES</text>
+            <text x="135" y="83" fill="#f5efe6" font-family="Inter, sans-serif" font-size="9.5" letter-spacing="1.6">220 PRINTERS ALLEY • CAJUN &amp; BOOGIE</text>
+          </svg>`,
+        assembly: `
+          <svg viewBox="0 0 320 140" class="w-full h-full object-cover">
+            <rect width="320" height="140" fill="#14223c"/>
+            <path d="M0 105 L70 60 L140 95 L220 50 L320 95 L320 140 L0 140 Z" fill="#0b1324"/>
+            <text x="160" y="66" text-anchor="middle" fill="#e8c488" font-family="Cormorant Garamond, serif" font-size="20" font-weight="700">FIFTH + BROADWAY</text>
+            <text x="160" y="85" text-anchor="middle" fill="#38bdf8" font-family="Inter, sans-serif" font-size="9" letter-spacing="2">PRINCE'S HOT CHICKEN &amp; ROOFTOP STAGES</text>
+          </svg>`,
+        laylas: `
+          <svg viewBox="0 0 320 140" class="w-full h-full object-cover">
+            <rect width="320" height="140" fill="#101b30"/>
+            <rect x="35" y="32" width="250" height="76" rx="8" fill="#1a2a47" stroke="#38bdf8" stroke-width="1.5"/>
+            <text x="160" y="68" text-anchor="middle" fill="#f5efe6" font-family="Cormorant Garamond, serif" font-size="21" font-weight="700">418 BROADWAY</text>
+            <text x="160" y="87" text-anchor="middle" fill="#d4a359" font-family="Inter, sans-serif" font-size="9" letter-spacing="2">AMERICANA • ROOTS • NO COVER</text>
+          </svg>`,
+        stationinn: `
+          <svg viewBox="0 0 320 140" class="w-full h-full object-cover">
+            <rect width="320" height="140" fill="#0d1628"/>
+            <circle cx="160" cy="70" r="48" fill="none" stroke="#d4a359" stroke-opacity="0.35" stroke-dasharray="3 3"/>
+            <text x="160" y="66" text-anchor="middle" fill="#e8c488" font-family="Cormorant Garamond, serif" font-size="20" font-weight="700">THE GULCH JAM</text>
+            <text x="160" y="85" text-anchor="middle" fill="#38bdf8" font-family="Inter, sans-serif" font-size="9" letter-spacing="2">SUNDAY NIGHT ACOUSTIC &amp; BLUEGRASS</text>
+          </svg>`
+      };
+      return scenes[theme] || scenes.bourbon;
+    }
+
+    function createTeardropIcon(stop, isActive) {
+      const ringClass = isActive ? 'ring-4 ring-electric/65 scale-110' : '';
+      return L.divIcon({
+        className: 'custom-teardrop-icon',
+        iconSize: [44, 62],
+        iconAnchor: [22, 58],
+        html: `
+          <div class="flex flex-col items-center cursor-pointer transition-transform duration-200 hover:scale-110">
+            <div class="w-10 h-10 rounded-full rounded-bl-none -rotate-45 bg-ivory shadow-[0_8px_24px_rgba(0,0,0,0.75)] border-2 border-brass flex items-center justify-center ${ringClass}">
+              <div class="rotate-45 flex items-center justify-center">
+                ${getPinSvgIcon(stop.iconType)}
+              </div>
+            </div>
+            <div class="mt-1.5 w-2.5 h-2.5 rounded-full bg-ivory ring-4 ring-brass/45 shadow-[0_0_12px_#d4a359]"></div>
+          </div>
+        `
+      });
+    }
+
+    function createMyLocationIcon() {
+      return L.divIcon({
+        className: 'custom-my-location-icon',
+        iconSize: [44, 44],
+        iconAnchor: [22, 22],
+        html: `
+          <div class="relative w-11 h-11 flex items-center justify-center">
+            <span class="my-loc-pulse absolute w-7 h-7 rounded-full bg-electric"></span>
+            <span class="relative w-4 h-4 rounded-full bg-electric border-2 border-ivory shadow-[0_0_14px_#38bdf8]"></span>
+          </div>
+        `
+      });
+    }
+
+    function createPreviewWalkerIcon() {
+      return L.divIcon({
+        className: 'custom-my-location-icon',
+        iconSize: [52, 48],
+        iconAnchor: [26, 16],
+        html: `
+          <div class="flex flex-col items-center">
+            <span class="w-4 h-4 rounded-full bg-brass border-2 border-ivory shadow-[0_0_12px_#d4a359]"></span>
+            <span class="mt-1 px-1.5 py-0.5 rounded bg-midnight/95 border border-brass/50 text-[9px] font-semibold text-brasslight whitespace-nowrap shadow">
+              Preview
+            </span>
+          </div>
+        `
+      });
+    }
+
+    function createFloatingPreviewIcon(stop) {
+      const telem = getDynamicWalkTelemetry(stop);
+      return L.divIcon({
+        className: 'custom-preview-popup',
+        iconSize: [240, 156],
+        iconAnchor: [120, 218],
+        html: `
+          <div id="floatingPreviewCard" class="w-60 rounded-2xl overflow-hidden bg-midnight/95 backdrop-blur-xl border border-brass/55 shadow-[0_18px_42px_rgba(0,0,0,0.88)] cursor-pointer">
+            <div class="h-24 w-full relative overflow-hidden border-b border-brass/25">
+              ${getVenueArtworkSVG(stop.artTheme)}
+              <span class="absolute top-2 left-2 px-2 py-0.5 rounded-full bg-midnight/85 border border-brass/40 text-[9px] font-bold uppercase tracking-wider text-brasslight">
+                ${stop.tag}
+              </span>
+            </div>
+            <div class="p-2.5 flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="font-serif text-base font-bold text-ivory truncate leading-tight">${stop.shortName}</div>
+                <div class="text-[10px] text-ivory/75 truncate">${telem.timeLabel}${stop.elev ? ' • ' + stop.elev + ' ft' : ''}</div>
+              </div>
+              <span class="shrink-0 px-2.5 py-1 rounded-full bg-brass text-midnight font-bold text-[10px] flex items-center gap-1 shadow">
+                Route &amp; Info →
+              </span>
+            </div>
+          </div>
+          <div class="w-3 h-3 bg-midnight border-r border-b border-brass/55 rotate-45 mx-auto -mt-1.5"></div>
+        `
+      });
+    }
+
+    function buildMapMarkers() {
+      stopMarkers.forEach((m) => map.removeLayer(m));
+      stopMarkers = [];
+
+      STOPS.forEach((stop, index) => {
+        const marker = L.marker([stop.lat, stop.lng], {
+          icon: createTeardropIcon(stop, index === state.selectedIndex),
+          zIndexOffset: index === state.selectedIndex ? 600 : 300
+        }).addTo(map);
+
+        marker.on('click', () => {
+          selectStop(index, true);
+        });
+
+        stopMarkers.push(marker);
+      });
+
+      // Floating preview card marker anchored above active stop
+      const initialStop = STOPS[state.selectedIndex];
+      floatingPreviewMarker = L.marker([initialStop.lat, initialStop.lng], {
+        icon: createFloatingPreviewIcon(initialStop),
+        zIndexOffset: 800
+      }).addTo(map);
+
+      floatingPreviewMarker.on('click', () => {
+        openDetailDrawer(state.selectedIndex);
+      });
+    }
+
+    function updateFloatingPreviewMarker() {
+      const stop = STOPS[state.selectedIndex];
+      if (!floatingPreviewMarker || !stop) return;
+      floatingPreviewMarker.setLatLng([stop.lat, stop.lng]);
+      floatingPreviewMarker.setIcon(createFloatingPreviewIcon(stop));
+    }
+
+    function updateMyLocationOnMap(lat, lng, accuracyMeters = 25) {
+      if (!map) return;
+      if (!state.layers.myLoc) {
+        if (myLocationMarker && map.hasLayer(myLocationMarker)) map.removeLayer(myLocationMarker);
+        if (myAccuracyCircle && map.hasLayer(myAccuracyCircle)) map.removeLayer(myAccuracyCircle);
+        return;
+      }
+
+      if (!myAccuracyCircle) {
+        myAccuracyCircle = L.circle([lat, lng], {
+          radius: Math.min(accuracyMeters, 120),
+          color: '#38bdf8',
+          weight: 1,
+          opacity: 0.45,
+          fillColor: '#38bdf8',
+          fillOpacity: 0.12,
+          interactive: false
+        }).addTo(map);
+      } else {
+        myAccuracyCircle.setLatLng([lat, lng]);
+        myAccuracyCircle.setRadius(Math.min(accuracyMeters, 120));
+        if (!map.hasLayer(myAccuracyCircle)) myAccuracyCircle.addTo(map);
+      }
+
+      if (!myLocationMarker) {
+        myLocationMarker = L.marker([lat, lng], {
+          icon: createMyLocationIcon(),
+          zIndexOffset: 750,
+          interactive: false
+        }).addTo(map);
+      } else {
+        myLocationMarker.setLatLng([lat, lng]);
+        if (!map.hasLayer(myLocationMarker)) myLocationMarker.addTo(map);
+      }
+    }
+
+    // =========================================================================
+    // 7. WAYPOINT SELECTION, HUD & DETAIL DRAWER (WITH LEG-BY-LEG BREAKDOWN)
+    // =========================================================================
+    function flyToStopWithCardOffset(lat, lng, zoomLevel = 16) {
+      if (!map) return;
+      const targetPoint = map.project([lat, lng], zoomLevel);
+      const offsetPoint = L.point(targetPoint.x, targetPoint.y - 75);
+      const offsetLatLng = map.unproject(offsetPoint, zoomLevel);
+      map.flyTo(offsetLatLng, zoomLevel, { duration: REDUCED ? 0 : 2.4, easeLinearity: 0.15, animate: !REDUCED });
+    }
+
+    function selectStop(index, openDrawerAfter = false) {
+      state.selectedIndex = (index + STOPS.length) % STOPS.length;
+      const stop = STOPS[state.selectedIndex];
+      const telem = getDynamicWalkTelemetry(stop);
+
+      // Update Bottom Editorial HUD
+      document.getElementById('hudIndex').textContent = stop.number;
+      document.getElementById('hudTotal').textContent = STOPS.length;
+      document.getElementById('hudElevation').textContent = stop.elev ? `${stop.elev} ft` : (stop.genres || []).join(' • ');
+      document.getElementById('hudWalkMeta').textContent = `${telem.timeLabel} • ${telem.distLabel}`;
+
+      // Refresh pin active highlight rings
+      stopMarkers.forEach((marker, idx) => {
+        const isAct = idx === state.selectedIndex;
+        marker.setIcon(createTeardropIcon(STOPS[idx], isAct));
+        marker.setZIndexOffset(isAct ? 600 : 300);
+      });
+
+      updateFloatingPreviewMarker();
+      flyToStopWithCardOffset(stop.lat, stop.lng, 16);
+
+      if (openDrawerAfter) {
+        openDetailDrawer(state.selectedIndex);
+      }
+    }
+
+    function openDetailDrawer(index) {
+      const stop = STOPS[index];
+      const telem = getDynamicWalkTelemetry(stop);
+
+      document.getElementById('drawerStopTag').textContent = stop.tag;
+      document.getElementById('drawerElevBadge').textContent = stop.elev ? `${stop.elev} ft elevation` : (stop.genres || []).join(' • ');
+      document.getElementById('drawerArtwork').innerHTML = getVenueArtworkSVG(stop.artTheme);
+      document.getElementById('drawerTitle').textContent = stop.name;
+      document.getElementById('drawerAddress').textContent = stop.address;
+      document.getElementById('drawerWalkChip').textContent = `${telem.timeLabel} (${telem.distLabel})`;
+      document.getElementById('drawerHours').textContent = stop.hours;
+      document.getElementById('drawerDescription').textContent = stop.description;
+
+      const coverEl = document.getElementById('drawerCoverNote');
+      if (stop.coverNote) {
+        coverEl.textContent = stop.coverNote;
+        coverEl.classList.remove('hidden');
+      } else {
+        coverEl.classList.add('hidden');
+      }
+
+      document.getElementById('drawerPicks').innerHTML = stop.picks
+        .map(
+          (item) => `
+          <li class="flex items-start gap-2">
+            <span class="text-brass mt-0.5">◆</span>
+            <span>${item}</span>
+          </li>`
+        )
+        .join('');
+
+      // Populate Leg-by-Leg Street Breakdown inside Drawer
+      document.getElementById('drawerLegSummary').textContent = stop.legDirections;
+      document.getElementById('drawerLegList').innerHTML = STOPS.map((s, idx) => {
+        const isCurrent = idx === index;
+        return `
+          <button type="button" data-jump-stop="${idx}" class="w-full text-left p-2.5 rounded-xl border transition flex items-start gap-2.5 ${
+            isCurrent
+              ? 'bg-slateindigo/90 border-brass/60 text-ivory'
+              : 'bg-midnight/60 border-ivory/10 text-ivory/75 hover:border-ivory/25'
+          }">
+            <span class="shrink-0 w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center mt-0.5 ${
+              isCurrent ? 'bg-brass text-midnight' : 'bg-cobalt text-brasslight border border-brass/30'
+            }">${s.number}</span>
+            <div class="min-w-0 flex-1">
+              <div class="text-[11px] font-semibold truncate ${isCurrent ? 'text-brasslight' : 'text-ivory'}">${s.legTitle}</div>
+              <div class="text-[10px] text-ivory/60 truncate">${s.address}</div>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      document.querySelectorAll('[data-jump-stop]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const targetIdx = Number(btn.getAttribute('data-jump-stop'));
+          selectStop(targetIdx, true);
+        });
+      });
+
+      const encodedDest = encodeURIComponent(`${stop.name}, ${stop.address}`);
+      document.getElementById('appleMapsLink').href = `https://maps.apple.com/?daddr=${encodedDest}&dirflg=${stop.ride ? "d" : "w"}`;
+      document.getElementById('googleMapsLink').href = `https://www.google.com/maps/dir/?api=1&destination=${encodedDest}&travelmode=${stop.ride ? "driving" : "walking"}`;
+
+      document.getElementById('detailDrawer').classList.remove('translate-x-full');
+    }
+
+    function closeDetailDrawer() {
+      document.getElementById('detailDrawer').classList.add('translate-x-full');
+    }
+
+    // =========================================================================
+    // 8. EXPLORE BEFORE WE GO (WALK SIMULATOR) & PRIVATE "MY LOCATION" GPS
+    // =========================================================================
+    function handleWalkSlider(val) {
+      const pct = Number(val) / 100;
+      state.walkProgress = Number(val);
+
+      const maxSeg = WALKING_ROUTE_COORDS.length - 1;
+      const exact = pct * maxSeg;
+      const segIdx = Math.min(maxSeg - 1, Math.floor(exact));
+      const t = exact - segIdx;
+
+      const [latA, lngA] = WALKING_ROUTE_COORDS[segIdx];
+      const [latB, lngB] = WALKING_ROUTE_COORDS[segIdx + 1];
+      const lat = latA + (latB - latA) * t;
+      const lng = lngA + (lngB - lngA) * t;
+
+      const stopIdx = Math.min(5, Math.floor(pct * 5) + 1);
+      const nextStop = STOPS[stopIdx];
+
+      if (!previewWalkerMarker) {
+        previewWalkerMarker = L.marker([lat, lng], {
+          icon: createPreviewWalkerIcon(),
+          zIndexOffset: 700,
+          interactive: false
+        }).addTo(map);
+      } else {
+        previewWalkerMarker.setLatLng([lat, lng]);
+        if (!map.hasLayer(previewWalkerMarker)) previewWalkerMarker.addTo(map);
+      }
+
+      const miles = (pct * 1.6).toFixed(2);
+      document.getElementById('walkProgressLabel').textContent = `Heading to ${nextStop.shortName} (${miles} mi)`;
+      map.panTo([lat, lng], { animate: !REDUCED, duration: 0.6 });
+    }
+
+    function handleMyLocationToggle() {
+      const dotEl = document.getElementById('myLocDotIndicator');
+      const subEl = document.getElementById('myLocStatusSub');
+
+      // If already tracking and user taps again, re-center on their dot (or basecamp if pre-trip)
+      if (state.trackingMyGps) {
+        if (state.myGpsCoords) {
+          map.flyTo([state.myGpsCoords.lat, state.myGpsCoords.lng], 17, { duration: REDUCED ? 0 : 2.4, animate: !REDUCED });
+          showToast('Centered on your live GPS location');
+        } else {
+          flyToStopWithCardOffset(STOPS[0].lat, STOPS[0].lng, 16);
+          showToast('Pre-trip: showing Home Base');
+        }
+        return;
+      }
+
+      if (!('geolocation' in navigator)) {
+        showToast('Geolocation not supported on this browser');
+        return;
+      }
+
+      state.trackingMyGps = true;
+      dotEl.className = 'w-2.5 h-2.5 rounded-full bg-electric animate-pulse';
+      subEl.textContent = 'Locating...';
+
+      state.gpsWatchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          const { latitude, longitude, accuracy } = pos.coords;
+          const inNashville =
+            latitude >= 36.12 && latitude <= 36.22 && longitude >= -86.85 && longitude <= -86.72;
+
+          dotEl.className = 'w-2.5 h-2.5 rounded-full bg-electric ring-4 ring-electric/35';
+
+          if (inNashville) {
+            const firstFix = !state.myGpsCoords;
+            state.myGpsCoords = { lat: latitude, lng: longitude };
+            state.myGpsAccuracy = accuracy;
+            subEl.textContent = 'Live • Private';
+            updateMyLocationOnMap(latitude, longitude, accuracy);
+            updateFloatingPreviewMarker();
+
+            const currentStop = STOPS[state.selectedIndex];
+            const telem = getDynamicWalkTelemetry(currentStop);
+            document.getElementById('hudWalkMeta').textContent = `${telem.timeLabel} • ${telem.distLabel}`;
+
+            if (firstFix) {
+              map.flyTo([latitude, longitude], 17, { duration: REDUCED ? 0 : 2.4, animate: !REDUCED });
+              showToast('Your private blue dot is active on the map');
+            }
+          } else {
+            // Pre-trip outside Nashville: keep map focused on Downtown Nashville and leave the blue dot off
+            subEl.textContent = 'Outside BNA';
+            if (!state.myGpsCoords) {
+              showToast('You’re outside Nashville right now — blue dot activates automatically on arrival!');
+            }
+            state.myGpsCoords = null;
+          }
+        },
+        () => {
+          state.trackingMyGps = false;
+          dotEl.className = 'w-2.5 h-2.5 rounded-full bg-electric/60 ring-2 ring-electric/30';
+          subEl.textContent = 'Tap to Locate';
+          showToast('Allow location access in phone settings to see your blue dot');
+        },
+        { enableHighAccuracy: true, maximumAge: 5000 }
+      );
+    }
+
+    function showToast(msg) {
+      const t = document.getElementById('toastPill');
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      requestAnimationFrame(() => requestAnimationFrame(() => t.classList.remove('is-closed')));
+      clearTimeout(showToast.timer);
+      showToast.timer = setTimeout(() => {
+        t.classList.add('is-closed');
+        setTimeout(() => { if (t.classList.contains('is-closed')) t.classList.add('hidden'); }, 750);
+      }, 3200);
+    }
+
+    // Open or close a header panel with a fade (site motion rule: nothing snaps)
+    function setPanel(id, open) {
+      const el = document.getElementById(id);
+      el.classList.add('fade-panel');
+      clearTimeout(el._fadeTimer);
+      if (open) {
+        el.classList.remove('hidden');
+        requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove('is-closed')));
+      } else {
+        el.classList.add('is-closed');
+        el._fadeTimer = setTimeout(() => el.classList.add('hidden'), REDUCED ? 0 : 720);
+      }
+    }
+    function isPanelOpen(id) {
+      const el = document.getElementById(id);
+      return !el.classList.contains('hidden') && !el.classList.contains('is-closed');
+    }
+
+    // =========================================================================
+    // 9. BUTTON & OVERLAY INTERACTION BINDINGS
+    // =========================================================================
+    document.getElementById('modeStreetBtn').addEventListener('click', () => setMapStyle('streets'));
+    document.getElementById('modeHillshadeBtn').addEventListener('click', () => setMapStyle('hillshade'));
+    document.getElementById('modeTopoBtn').addEventListener('click', () => setMapStyle('topo'));
+
+    // Private My Location button
+    document.getElementById('myLocationBtn').addEventListener('click', handleMyLocationToggle);
+
+    // Weather strip toggle
+    document.getElementById('weatherToggleBtn').addEventListener('click', () => {
+      setPanel('weatherStrip', !isPanelOpen('weatherStrip'));
+      setPanel('layersPanel', false);
+      setPanel('showsPanel', false);
+    });
+
+    // Layers panel toggle
+    document.getElementById('layersBtn').addEventListener('click', () => {
+      setPanel('layersPanel', !isPanelOpen('layersPanel'));
+      setPanel('weatherStrip', false);
+      setPanel('showsPanel', false);
+    });
+
+    document.getElementById('layerRoute').addEventListener('change', (e) => {
+      state.layers.route = e.target.checked;
+      [routeGlowLine, routeDashLine, rideshareLine].forEach((line) => {
+        if (!line) return;
+        if (state.layers.route) line.addTo(map);
+        else map.removeLayer(line);
+      });
+    });
+
+    document.getElementById('layerMyLoc').addEventListener('change', (e) => {
+      state.layers.myLoc = e.target.checked;
+      if (state.myGpsCoords) {
+        updateMyLocationOnMap(state.myGpsCoords.lat, state.myGpsCoords.lng, state.myGpsAccuracy);
+      }
+    });
+
+    document.getElementById('layerRadar').addEventListener('change', (e) => {
+      state.layers.radar = e.target.checked;
+      if (!rainRadarLayer) {
+        showToast('Live radar layer loading...');
+        return;
+      }
+      if (state.layers.radar) rainRadarLayer.addTo(map);
+      else map.removeLayer(rainRadarLayer);
+    });
+
+    document.getElementById('layerVinyl').addEventListener('change', (e) => {
+      state.layers.vinyl = e.target.checked;
+      if (state.layers.vinyl) vinylGroup.addTo(map);
+      else map.removeLayer(vinylGroup);
+    });
+
+    // Walk simulator toggle
+    document.getElementById('exploreModeBtn').addEventListener('click', () => {
+      state.exploreActive = !state.exploreActive;
+      const bar = document.getElementById('walkScrubberBar');
+      setPanel('walkScrubberBar', state.exploreActive);
+      document.getElementById('exploreBtnLabel').textContent = state.exploreActive ? 'Hide Scrubber' : 'Walk Preview';
+      if (!state.exploreActive && previewWalkerMarker && map.hasLayer(previewWalkerMarker)) {
+        map.removeLayer(previewWalkerMarker);
+      } else if (state.exploreActive) {
+        handleWalkSlider(document.getElementById('walkSlider').value);
+      }
+    });
+
+    document.getElementById('walkSlider').addEventListener('input', (e) => handleWalkSlider(e.target.value));
+
+    // Zoom & recenter buttons
+    document.getElementById('zoomInBtn').addEventListener('click', () => map && map.zoomIn());
+    document.getElementById('zoomOutBtn').addEventListener('click', () => map && map.zoomOut());
+    document.getElementById('recenterBtn').addEventListener('click', () => {
+      const stop = STOPS[state.selectedIndex];
+      flyToStopWithCardOffset(stop.lat, stop.lng, 16);
+    });
+
+    // Bottom HUD pager buttons
+    document.getElementById('prevStopBtn').addEventListener('click', () => selectStop(state.selectedIndex - 1, false));
+    document.getElementById('nextStopBtn').addEventListener('click', () => selectStop(state.selectedIndex + 1, false));
+
+    // Drawer close button
+    document.getElementById('closeDrawerBtn').addEventListener('click', closeDetailDrawer);
+
+
+    // =========================================================================
+    // SHOWS BY NIGHT — Sat Dec 19 & Sun Dec 20, 2026 (listings checked Dec 8)
+    // =========================================================================
+    const NMC = 'https://nashvillemusiccalendar.com/show/';
+    const SHOWS = [
+      { day: 'sat', time: '11:30 AM', sort: 1130, artist: 'Kenneth Wright & Friends', venue: 'Bourbon Street Blues', stop: 'bourbon', genres: ['Blues'], price: 'Free', src: NMC + 'kenneth-wright-friends-at-bourbon-street-blues-boogie-bar-125/' },
+      { day: 'sat', time: '12:00 PM', sort: 1200, artist: "Jose'e Champoux", venue: 'The Stillery • 211 Printers Alley', addr: '211 Printers Alley, Nashville, TN 37201', genres: ['Rock'], price: '', src: NMC + 'josee-champoux-at-the-stillery-55/' },
+      { day: 'sat', time: '3:00 PM', sort: 1500, artist: 'Big Monti', venue: 'Bourbon Street Blues', stop: 'bourbon', genres: ['Blues'], price: 'Free', src: NMC + 'big-monti-at-bourbon-street-blues-boogie-bar-50/' },
+      { day: 'sat', time: '6:00 PM', sort: 1800, artist: 'Yacht Rock Christmas Special', venue: 'Scoreboard Bar & Grill', stop: 'scoreboard', genres: ['80s'], price: '', src: NMC + 'yacht-rock-christmas-special-at-scoreboard-bar-grill/' },
+      { day: 'sat', time: '6:00 PM', sort: 1801, artist: 'Henry Bright w/ Emma Milani', venue: 'The 5 Spot', stop: 'fivespot', genres: ['Blues'], price: '$10', src: NMC + 'henry-bright-w-emma-milani-at-the-5-spot/' },
+      { day: 'sat', time: '6:30 PM', sort: 1830, artist: 'Piper and the Hard Times', venue: 'Bourbon Street Blues', stop: 'bourbon', genres: ['Blues'], price: 'Free', src: NMC + 'piper-and-the-hard-times-at-bourbon-street-blues-boogie-bar-5/' },
+      { day: 'sat', time: '7:30 PM', sort: 1930, artist: "Johny Jackson's Soul Satisfaction: Christmas Funktacular!!!", venue: 'The Basement East', stop: 'basementeast', genres: ['Soul'], price: '', src: NMC + 'johny-jacksons-soul-satisfaction-christmas-funktacular-at-the-basement-east/' },
+      { day: 'sat', time: '8:00 PM', sort: 2000, artist: 'Rubiks Groove Christmas Spectacular!', venue: '3rd and Lindsley', stop: 'lindsley', genres: ['80s'], price: 'Tickets', src: 'https://www.3rdandlindsley.com/tm-event/rubiks-groove-christmas-spectacular-3/' },
+      { day: 'sat', time: '8:00 PM', sort: 2001, artist: 'Grahame Lesh & Friends', venue: 'Brooklyn Bowl', stop: 'brooklynbowl', genres: ['Rock'], price: '', src: 'https://www.jambase.com/concerts/us/tennessee/rock-concerts-in-nashville-area' },
+      { day: 'sat', time: '9:00 PM', sort: 2100, artist: 'Superjolly', venue: 'The 5 Spot', stop: 'fivespot', genres: ['Rock', 'Soul'], price: '$10', src: NMC + 'superjolly-at-the-5-spot/' },
+
+      { day: 'sun', time: '12:00 PM', sort: 1200, artist: 'Gil Gann & Friends', venue: 'Bourbon Street Blues', stop: 'bourbon', genres: ['Blues'], price: 'Free', src: NMC + 'gil-gann-friends-at-bourbon-street-blues-boogie-bar-83/' },
+      { day: 'sun', time: '4:00 PM', sort: 1600, artist: 'Kenneth Wright & Friends', venue: 'Bourbon Street Blues', stop: 'bourbon', genres: ['Blues'], price: 'Free', src: NMC + 'kenneth-wright-friends-at-bourbon-street-blues-boogie-bar-126/' },
+      { day: 'sun', time: '4:00 PM', sort: 1601, artist: 'The Spazmatics (until 7)', venue: 'Scoreboard Bar & Grill', stop: 'scoreboard', genres: ['80s'], price: 'Free', src: 'https://www.visitmusiccity.com/nashville-events/spazmatics/9e69b7df69ac11f0bdd7' },
+      { day: 'sun', time: '5:30 PM', sort: 1730, artist: 'Liz B. & The Bandits', venue: "Brown's Diner", addr: '2102 Blair Blvd, Nashville, TN 37212', genres: ['Blues'], price: 'Free', src: NMC + 'liz-b-the-bandits-at-browns-diner-2/' },
+      { day: 'sun', time: '6:00 PM', sort: 1800, artist: 'Leo Duke / Southbound', venue: '131 2nd Ave N (Cantina)', addr: '131 2nd Ave N, Nashville, TN 37201', genres: ['Rock'], price: 'Free', src: NMC + 'leo-duke-southboundband-at-taco-bell-cantina-4/' },
+      { day: 'sun', time: '7:30 PM', sort: 1930, artist: 'Good Vibes Only Holiday Celebration', venue: '3rd and Lindsley', stop: 'lindsley', genres: ['Soul'], price: 'Tickets', src: 'https://www.3rdandlindsley.com/tm-event/good-vibes-only-holiday-celebration-2026-w-darnell-levine-damien-horne-soulful-friends/' },
+      { day: 'sun', time: '8:00 PM', sort: 2000, artist: 'Stacy Mitchhart Band', venue: 'Bourbon Street Blues', stop: 'bourbon', genres: ['Blues'], price: 'Free', src: NMC + 'stacy-mitchhart-band-at-bourbon-street-blues-boogie-bar-193/' },
+      { day: 'sun', time: '8:00 PM', sort: 2001, artist: 'Analog Soul Holiday Celebration', venue: 'Analog • 1808 West End Ave', addr: '1808 West End Ave, Nashville, TN 37203', genres: ['Soul'], price: '', src: NMC + 'analog-soul-holiday-celebration-hosted-by-lovenoise-at-analog-at-hutton-hotel/' }
+    ];
+
+    const showsState = {
+      day: (new Date().getMonth() === 11 && new Date().getDate() === 20) ? 'sun' : 'sat',
+      genre: 'All'
+    };
+
+    function escapeHtml(t) {
+      return String(t).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function renderShows() {
+      document.querySelectorAll('.day-tab').forEach((b) => b.classList.toggle('chip-on', b.dataset.day === showsState.day));
+      document.querySelectorAll('.genre-chip').forEach((b) => b.classList.toggle('chip-on', b.dataset.genre === showsState.genre));
+      const items = SHOWS.filter((s) => s.day === showsState.day && (showsState.genre === 'All' || s.genres.includes(showsState.genre)))
+        .sort((a, b) => a.sort - b.sort);
+      const list = document.getElementById('showsList');
+      if (!items.length) {
+        list.innerHTML = '<li class="text-xs text-ivory/60 py-2">Nothing listed for this one. Try another night or genre.</li>';
+        return;
+      }
+      list.innerHTML = items.map((s) => {
+        const stopIdx = s.stop ? STOPS.findIndex((x) => x.id === s.stop) : -1;
+        const where = stopIdx >= 0
+          ? `<button type="button" data-show-stop="${stopIdx}" class="text-electric hover:text-ivory transition underline-offset-2 hover:underline">${escapeHtml(s.venue)} →</button>`
+          : `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(s.addr || s.venue)}" target="_blank" rel="noopener noreferrer" class="text-electric hover:text-ivory transition">${escapeHtml(s.venue)} ↗</a>`;
+        return `
+          <li class="flex gap-2.5 items-start bg-cobalt/70 border border-ivory/10 rounded-xl px-2.5 py-2">
+            <span class="shrink-0 w-16 text-[11px] font-semibold text-brasslight pt-0.5">${s.time}</span>
+            <div class="min-w-0 flex-1">
+              <div class="text-[12px] font-semibold text-ivory leading-snug">${escapeHtml(s.artist)}</div>
+              <div class="text-[11px] mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 items-center">
+                ${where}
+                <span class="text-ivory/50">${s.genres.join(' • ')}${s.price ? ' • ' + escapeHtml(s.price) : ''}</span>
+                <a href="${s.src}" target="_blank" rel="noopener noreferrer" class="text-ivory/45 hover:text-brasslight transition">source ↗</a>
+              </div>
+            </div>
+          </li>`;
+      }).join('');
+      list.querySelectorAll('[data-show-stop]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          setPanel('showsPanel', false);
+          selectStop(Number(btn.dataset.showStop), false);
+        });
+      });
+    }
+
+    document.getElementById('showsBtn').addEventListener('click', () => {
+      const open = !isPanelOpen('showsPanel');
+      setPanel('showsPanel', open);
+      setPanel('weatherStrip', false);
+      setPanel('layersPanel', false);
+      if (open) renderShows();
+    });
+    document.getElementById('closeShowsBtn').addEventListener('click', () => setPanel('showsPanel', false));
+    document.querySelectorAll('.day-tab').forEach((b) => b.addEventListener('click', () => { showsState.day = b.dataset.day; renderShows(); }));
+    document.querySelectorAll('.genre-chip').forEach((b) => b.addEventListener('click', () => { showsState.genre = b.dataset.genre; renderShows(); }));
+
+    // =========================================================================
+    // 10. BOOTSTRAP
+    // =========================================================================
+    window.addEventListener('load', () => {
+      initLeafletMap();
+      selectStop(0, false);
+      loadNashvilleWeather();
+      renderShows();
+      if (new URLSearchParams(location.search).has('shows')) setPanel('showsPanel', true);
+    });
+  </script>
+</body>
+</html>
