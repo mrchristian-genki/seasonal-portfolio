@@ -165,7 +165,14 @@
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation: none !important; transition: none !important; }
     }
-  </style>
+    /* Back to the Travel Maps landing page: small, top left, the arrow eases a step left on hover */
+  .back, .dates { white-space: nowrap; }
+  @media (max-width: 480px) { .dates { display: none; } }
+  .back { transition: color .7s ease-in-out; }
+  .back .arrow { display: inline-block; transition: transform .7s ease-in-out; }
+  .back:hover .arrow, .back:focus-visible .arrow { transform: translateX(-3px); }
+  @media (prefers-reduced-motion: reduce) { .back, .back .arrow { transition: none; } }
+</style>
 </head>
 <body class="relative w-full h-full select-none bg-midnight text-ivory">
 
@@ -184,7 +191,7 @@
         <div class="pointer-events-auto bg-midnight/85 backdrop-blur-md border border-brass/30 rounded-2xl px-3.5 py-2 shadow-2xl">
           <div class="flex items-center gap-2">
             <span class="inline-block w-2 h-2 rounded-full bg-electric animate-pulse"></span>
-            <a href="/travelmaps/" class="text-[10px] uppercase tracking-[0.2em] text-brass font-semibold hover:text-brasslight transition">Travel Maps • Dec 19–20</a>
+            <a href="/travelmaps/" class="back text-[10px] uppercase tracking-[0.2em] text-brass font-semibold hover:text-brasslight" title="Back to Travel Maps"><span class="arrow" aria-hidden="true">←</span> Travel Maps</a><span class="dates text-[10px] uppercase tracking-[0.2em] text-ivory/45 font-semibold">• Dec 19–20</span>
           </div>
           <h1 class="font-serif text-xl sm:text-2xl font-bold tracking-tight text-ivory leading-tight">
             Nashville <span class="italic text-brasslight font-semibold">Blues &amp; Bites</span>
